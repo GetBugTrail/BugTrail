@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Question or general feedback
+    url: https://github.com/GetBugTrail/BugTrail/issues
+    about: Open a blank issue for anything that is not a bug report or a feature request.
