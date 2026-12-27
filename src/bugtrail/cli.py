@@ -115,7 +115,8 @@ def investigate(
         if config.ai_enabled and not session.ai_summary:
             print(
                 "\nTip: AI is configured but unreachable. Start the local service "
-                "(`docker run -p 8000:8000 ghcr.io/aka-khannaji/bugtrail-ai:latest`) or "
+                "(run a local OpenAI-compatible endpoint such as Ollama at "
+                "http://localhost:11434/v1) or "
                 "check your BUGTRAIL_API_KEY / base_url.",
                 file=sys.stderr,
             )

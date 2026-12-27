@@ -1136,6 +1136,43 @@ GO_NIL_DEREF = Scenario(
     culprit_message="Remove connection guard",
 )
 
+CONTAINER_PATHS = Scenario(
+    name="container_paths",
+    notes=(
+        "Every frame path is an absolute container path (/app/...), the shape a "
+        "trace takes when it comes out of Docker or CI. The frame must still map "
+        "onto the repo file and blame the culprit."
+    ),
+    files={
+        "app/services/order_service.py": (
+            "def create_order(cart):\n"
+            "    return {\"ok\": True}\n"
+        ),
+    },
+    commits=(
+        CommitStep(
+            "Add discount lookup before order creation",
+            {
+                "app/services/order_service.py": (
+                    "def create_order(cart):\n"
+                    "    discount = cart[\"discount\"]\n"
+                    "    return {\"ok\": True}\n"
+                ),
+            },
+        ),
+    ),
+    error_text=(
+        "Traceback (most recent call last):\n"
+        "  File \"/app/views.py\", line 10, in checkout\n"
+        "    return create_order(cart)\n"
+        "  File \"/app/app/services/order_service.py\", line 2, in create_order\n"
+        "    discount = cart[\"discount\"]\n"
+        "KeyError: 'discount'\n"
+    ),
+    culprit_message="Add discount lookup before order creation",
+)
+
+
 SCENARIOS: tuple[Scenario, ...] = (
     ORDER_SERVICE,
     CART_SERVICE,
@@ -1159,6 +1196,7 @@ SCENARIOS: tuple[Scenario, ...] = (
     TIMEOUT_WITH_LOGS,
     GO_INDEX_PANIC,
     GO_NIL_DEREF,
+    CONTAINER_PATHS,
 )
 
 

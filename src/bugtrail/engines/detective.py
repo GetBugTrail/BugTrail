@@ -18,7 +18,12 @@ class Hypothesis(BaseModel):
     commit_message: str
     files: list[str]
     score: float
+    # How strong the evidence behind this hypothesis is, in absolute terms --
+    # NOT how much better it scored than the runner-up. A rank-relative number
+    # would print ~90% for the top guess on every investigation, including
+    # ones where the only signal is a single blame hit.
     confidence: float
+    basis: str = ""
     reasons: list[str]
     next_steps: list[str]
 
@@ -57,7 +62,10 @@ class DetectiveEngine:
                         "lines": [],
                     },
                 )
+                if node.data.get("manifest_signal"):
+                    entry["manifest"] = True
                 if base >= 1.0 and frames:
+                    entry["blame"] = True
                     line = frames[0]["line"]
                     entry["lines"].append(line)
                     entry["reasons"].append(
@@ -72,6 +80,7 @@ class DetectiveEngine:
                 else:
                     entry["reasons"].append(f"{path} changed in commit {sha[:10]}")
                     entry["score"] += base * 0.5
+                    entry["file_change"] = True
                 entry["files"].append(path)
 
         symbol = self._missing_symbol(graph)
@@ -91,10 +100,10 @@ class DetectiveEngine:
                         },
                     )
                     entry["score"] += 1.3
+                    entry["symbol"] = True
                     entry["reasons"].append(
                         f"Commit {sha[:10]} removes '{symbol}' (the missing symbol in the error)"
                     )
-        max_score = max((entry["score"] for entry in hits.values()), default=0.0)
         hypotheses: list[Hypothesis] = []
         for sha, entry in hits.items():
             message = entry["message"].lower()
@@ -102,6 +111,14 @@ class DetectiveEngine:
             if matched:
                 entry["score"] += min(0.3, 0.12 * len(matched))
                 entry["reasons"].append(f'Commit message mentions "{", ".join(matched)}"')
+            if entry.get("manifest"):
+                # The error itself names a dependency this commit changed, so
+                # it outranks a blame hit on a call site that merely still
+                # refers to the missing symbol.
+                entry["score"] += 0.3
+                entry["reasons"].append(
+                    f"Commit {sha[:10]} changed the manifest for a dependency the error names"
+                )
             commit_node = commits.get(sha)
             if commit_node is not None and commit_node.data.get("cosmetic"):
                 entry["score"] *= 0.15
@@ -109,9 +126,7 @@ class DetectiveEngine:
             if commit_node is not None and commit_node.data.get("merge"):
                 entry["score"] *= 0.05
                 entry["reasons"].append(f"Commit {sha[:10]} is a merge commit (no changes of its own)")
-            confidence = 0.0
-            if max_score > 0:
-                confidence = round(min(0.99, 0.3 + 0.6 * (entry["score"] / max_score)), 2)
+            confidence, basis = self._evidence_strength(entry, commits.get(sha))
             files = list(dict.fromkeys(entry["files"]))
             lines = sorted(set(entry["lines"]))
             next_steps = [f"Run: git show {sha[:10]}"]
@@ -130,12 +145,48 @@ class DetectiveEngine:
                     files=files,
                     score=round(entry["score"], 3),
                     confidence=confidence,
+                    basis=basis,
                     reasons=entry["reasons"],
                     next_steps=next_steps,
                 )
             )
         hypotheses.sort(key=lambda hypothesis: hypothesis.score, reverse=True)
         return hypotheses[:limit]
+
+    @staticmethod
+    def _evidence_strength(entry: dict, commit_node) -> tuple[float, str]:
+        """Absolute strength of one hypothesis, with the signal it rests on.
+
+        Blame is the weakest of the strong signals: it names the commit that
+        last touched the failing line, which is not the same claim as "this
+        change caused the bug". A removed symbol is the strongest, because the
+        error itself says the symbol is gone.
+        """
+        if entry.get("manifest"):
+            confidence, basis = 0.8, "the error names a dependency this commit changed in the manifest"
+        elif entry.get("symbol"):
+            confidence, basis = 0.8, "the commit removes a symbol the error says is missing"
+        elif entry.get("blame"):
+            confidence, basis = 0.55, "blame: the commit that last changed the line in the trace"
+        elif entry.get("file_change"):
+            confidence, basis = 0.2, "recent changes to a file that appears in the trace"
+        else:
+            confidence, basis = 0.1, "weak or indirect evidence"
+
+        reasons = " ".join(entry["reasons"])
+        if "innermost resolved frame" in reasons:
+            confidence += 0.05
+            basis += "; the line is in the frame that raised"
+        if "Commit message mentions" in reasons:
+            confidence += 0.05
+            basis += "; the commit message matches the error"
+        if commit_node is not None and commit_node.data.get("cosmetic"):
+            confidence *= 0.15
+            basis += "; whitespace-only commit"
+        if commit_node is not None and commit_node.data.get("merge"):
+            confidence *= 0.05
+            basis += "; merge commit"
+        return round(min(0.9, confidence), 2), basis
 
     @staticmethod
     def _missing_symbol(graph: EvidenceGraph) -> str | None:

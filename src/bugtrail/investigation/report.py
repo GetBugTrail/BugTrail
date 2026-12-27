@@ -37,7 +37,12 @@ def render_report(session: InvestigationSession) -> str:
         lines.append(top.commit_message)
         for path in top.files:
             lines.append(f"   {path}")
-        lines.append(f"Confidence: {top.confidence * 100:.0f}%")
+        strength = f"{top.confidence * 100:.0f}%"
+        if top.basis:
+            lines.append(f"Evidence strength: {strength} — {top.basis}")
+        else:
+            lines.append(f"Evidence strength: {strength}")
+        lines.append("(ranks suspects from git history; it does not prove a cause)")
         if not session.exception:
             lines.append("(no error text supplied — this is a change overview, not a root cause)")
     else:
@@ -48,6 +53,17 @@ def render_report(session: InvestigationSession) -> str:
             "Evidence is insufficient to name a commit. Add a longer trace, "
             "logs, or the failing request for a lead."
         )
+        unresolved = (session.exception or {}).get("unresolved_frames") or []
+        resolved_count = (session.exception or {}).get("resolved_frame_count") or 0
+        if unresolved and not resolved_count:
+            shown = ", ".join(unresolved[:5])
+            more = f" (+{len(unresolved) - 5} more)" if len(unresolved) > 5 else ""
+            lines.append(
+                f"None of the {len(unresolved)} frames map onto a file in this repo: {shown}{more}."
+            )
+            lines.append(
+                "Those paths come from another machine, a container or an installed package."
+            )
 
     lines.append("")
     lines.append("EVIDENCE")

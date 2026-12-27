@@ -5,6 +5,7 @@ No AI is involved anywhere in this module.
 """
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 
@@ -93,23 +94,90 @@ MISSING_DEP_PATTERNS: list[tuple[re.Pattern, int]] = [
 ]
 
 
+# Directories that are never the user's own source code: VCS data, build
+# output, virtualenvs, dependency trees, tool state.
+_SKIP_DIRS = {
+    ".git",
+    ".hg",
+    ".svn",
+    ".venv",
+    "venv",
+    "env",
+    "node_modules",
+    "__pycache__",
+    ".mypy_cache",
+    ".ruff_cache",
+    ".pytest_cache",
+    ".bugtrail",
+    "dist",
+    "build",
+}
+
+_INDEX_CACHE: dict[str, dict] = {}
+
+
+def _repo_index(repo_root: Path) -> dict:
+    """Index the repo's files once per root: full relative paths and tails.
+
+    Stack traces come from other machines, so the only reliable way to map a
+    frame onto this checkout is by path suffix. ``files`` answers the exact and
+    suffix lookups; ``tail`` (last two components -> full paths) resolves the
+    ``site-packages`` / ``vendor`` / ``src`` layouts that suffixes alone miss.
+    """
+    key = str(repo_root.resolve())
+    cached = _INDEX_CACHE.get(key)
+    if cached is not None:
+        return cached
+
+    files: set[str] = set()
+    tail: dict[str, list[str]] = {}
+    for dirpath, dirnames, filenames in os.walk(repo_root):
+        dirnames[:] = [d for d in dirnames if d not in _SKIP_DIRS]
+        for name in filenames:
+            rel = (Path(dirpath) / name).relative_to(repo_root).as_posix()
+            files.add(rel)
+            parts = rel.split("/")
+            if len(parts) >= 2:
+                tail.setdefault("/".join(parts[-2:]), []).append(rel)
+
+    index = {"files": files, "tail": tail}
+    _INDEX_CACHE[key] = index
+    return index
+
+
 def resolve_repo_path(repo_root: Path, raw: Path) -> str | None:
-    """Map a stack-trace file path onto a repo-relative path, or None."""
-    try:
-        if raw.is_absolute():
-            try:
-                rel = raw.resolve().relative_to(repo_root.resolve())
-                if raw.exists():
-                    return str(rel).replace("\\", "/")
-            except (ValueError, OSError):
-                pass
-    except OSError:
-        pass
-    candidate = Path(str(raw).replace("\\", "/").lstrip("/"))
-    if (repo_root / candidate).exists():
-        return str(candidate).replace("\\", "/")
-    if (repo_root / candidate.name).exists():
-        return str(candidate.name).replace("\\", "/")
+    """Map a stack-trace file path onto a repo-relative path, or None.
+
+    Traces arrive from containers (``/app/src/x.py``), CI runners
+    (``/home/runner/work/repo/repo/x.py``), Windows machines
+    (``C:\\proj\\x.py``) and other people's laptops. Absolute paths are
+    therefore the normal case, not the edge case: match the longest suffix of
+    the frame path that exists in the repo instead of assuming the path was
+    produced here.
+    """
+    text = str(raw).replace("\\", "/")
+    text = re.sub(r"^[A-Za-z]:/", "", text)  # Windows drive letter
+    parts = [part for part in text.split("/") if part not in ("", ".")]
+    if not parts:
+        return None
+
+    index = _repo_index(repo_root)
+    files: set[str] = index["files"]
+
+    # Longest suffix first: the more of the frame path we keep, the less
+    # likely we are to pick a same-named file from an unrelated directory.
+    for start in range(0, len(parts)):
+        suffix = "/".join(parts[start:])
+        if suffix in files:
+            return suffix
+
+    # Installed / vendored layouts: ".../site-packages/flask/app.py" or
+    # ".../node_modules/left-pad/index.js" against a repo that keeps the same
+    # file under src/ or packages/. Only an unambiguous match counts.
+    if len(parts) >= 2:
+        matches = index["tail"].get("/".join(parts[-2:]), [])
+        if len(matches) == 1:
+            return matches[0]
     return None
 
 
@@ -321,12 +389,40 @@ class EvidenceEngine:
             symbol = extract_missing_symbol(error_text)
             if symbol:
                 exc.data["missing_symbol"] = symbol
+            self._normalize_frames(exc)
             graph.add_exception_with_frames(exc)
             self.add_database_evidence(graph)
             self.add_log_evidence(graph, error_text)
             self.detect_request(graph, error_text)
             self.detect_dependencies(graph, error_text)
         return exc
+
+    def _normalize_frames(self, exc) -> None:
+        """Rewrite frame paths to repo-relative ones and record what is left.
+
+        Traces arrive from containers, CI runners and other people's machines,
+        so a raw frame path rarely matches this checkout. Each frame that maps
+        onto a repo file is rewritten to that relative path, which keeps every
+        later message, report line and AI prompt consistent. Frames that map
+        onto nothing (installed packages, other machines) are counted, and the
+        report says so instead of a bare "no strong root cause".
+        """
+        resolved: list[str] = []
+        unresolved: list[str] = []
+        for raw in exc.data.get("frames", []):
+            path = raw.get("file") or ""
+            rel = resolve_repo_path(self.repo_root, Path(path)) if path else None
+            if rel is None:
+                unresolved.append(path)
+                continue
+            resolved.append(rel)
+            raw["raw_file"] = path
+            raw["file"] = rel
+        exc.data["resolved_frame_count"] = len(resolved)
+        if unresolved:
+            exc.data["unresolved_frames"] = [
+                "/".join(path.replace("\\", "/").split("/")[-2:]) for path in unresolved
+            ]
 
     def detect_request(self, graph: EvidenceGraph, error_text: str) -> None:
         """Record HTTP request context (e.g. ``POST /api/orders HTTP/1.1``)."""
@@ -401,6 +497,7 @@ class EvidenceEngine:
         if missing is None and not manifests:
             return
 
+        declared: bool | None = None
         if missing is not None:
             declared = False
             manifest = ""
@@ -415,13 +512,17 @@ class EvidenceEngine:
             for exc in graph.exceptions():
                 graph.link(dep.id, REL_DEP_TO_EXCEPTION, exc.id)
 
-        if missing is not None and manifests and not self._any_resolved_frame(graph):
-            # No repo frame is blamable (site-packages/node_modules/vendor all
-            # the way down), so the best lead is the manifest's last change —
-            # whether the module was dropped (undeclared) or its version was
-            # bumped and broke an import (still declared).
+        if missing is not None and manifests and (declared is False or not self._any_resolved_frame(graph)):
+            # Two cases lead here. The dependency the error names is gone from
+            # the manifest — then the manifest's last change is the direct
+            # cause, and a resolvable call site in the trace would only point
+            # at the file that still calls it. Or no repo frame is blamable at
+            # all (site-packages/node_modules/vendor the whole way down), so
+            # the manifest's last change is the best lead left, whether the
+            # module was dropped or its version was bumped.
             target = manifests[0]
             node = graph.file_node(target)
+            node.data["manifest_signal"] = True
             frames = node.data.setdefault("frames", [])
             pseudo = {"file": target, "line": 1, "fn": None}
             if pseudo not in frames:
