@@ -1173,6 +1173,48 @@ CONTAINER_PATHS = Scenario(
 )
 
 
+IMPORT_NAME_REMOVED = Scenario(
+    name="import_name_removed",
+    notes=(
+        "Python API break: a function is replaced by a new one and an old caller "
+        "still imports it, so the error is 'cannot import name X'. The removing "
+        "commit must be found even though the trace's frame is an older file."
+    ),
+    files={
+        "app/pricing.py": (
+            "def apply_discount(total, code):\n"
+            "    return total * 0.9\n"
+        ),
+        "app/checkout.py": (
+            "from app.pricing import apply_discount\n"
+            "\n"
+            "\n"
+            "def checkout(cart):\n"
+            "    return apply_discount(sum(cart), 'SAVE10')\n"
+        ),
+    },
+    commits=(
+        CommitStep(
+            "Replace apply_discount with a promotions engine",
+            {
+                "app/pricing.py": (
+                    "def promotions(total, code):\n"
+                    "    return total * 0.9\n"
+                ),
+            },
+        ),
+    ),
+    error_text=(
+        "Traceback (most recent call last):\n"
+        "  File \"/app/app/checkout.py\", line 5, in checkout\n"
+        "    return apply_discount(sum(cart), 'SAVE10')\n"
+        "ImportError: cannot import name 'apply_discount' from 'app.pricing' "
+        "(/app/app/pricing.py)\n"
+    ),
+    culprit_message="Replace apply_discount with a promotions engine",
+)
+
+
 SCENARIOS: tuple[Scenario, ...] = (
     ORDER_SERVICE,
     CART_SERVICE,
@@ -1197,6 +1239,7 @@ SCENARIOS: tuple[Scenario, ...] = (
     GO_INDEX_PANIC,
     GO_NIL_DEREF,
     CONTAINER_PATHS,
+    IMPORT_NAME_REMOVED,
 )
 
 

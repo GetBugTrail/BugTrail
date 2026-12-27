@@ -176,3 +176,16 @@ def test_manifest_blame_fallback_when_all_frames_in_node_modules(tmp_path: Path)
 
     report = render_report(session)
     assert "Dependency: axios (missing from manifests)" in report
+
+
+def test_local_package_is_not_a_missing_dependency(tmp_path):
+    """An ImportError inside the repo's own package is not a manifest problem."""
+    from bugtrail.engines.evidence import EvidenceEngine
+
+    (tmp_path / "app").mkdir()
+    (tmp_path / "app" / "pricing.py").write_text("def promotions(t, c):\n    return t\n", encoding="utf-8")
+    (tmp_path / "requirements.txt").write_text("httpx\n", encoding="utf-8")
+
+    engine = EvidenceEngine(tmp_path, git=None)
+    assert engine._is_local_module("app.pricing") is True
+    assert engine._is_local_module("requests") is False

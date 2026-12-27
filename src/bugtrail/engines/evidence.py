@@ -52,6 +52,7 @@ TIMESTAMP_PATTERN = re.compile(r"(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2}(?:\.
 # A missing symbol the error message names, e.g. "discountRate is not a
 # function". Used to find commits whose diff removed that symbol (API break).
 MISSING_SYMBOL_PATTERNS: list[re.Pattern] = [
+    re.compile(r"cannot import name ['\"]([\w]+)['\"]", re.IGNORECASE),
     re.compile(r"(\w+) is not a function", re.IGNORECASE),
     re.compile(r"has no attribute ['\"]([\w.]+)['\"]", re.IGNORECASE),
     re.compile(r"['\"]([\w]+)['\"] is not defined", re.IGNORECASE),
@@ -484,6 +485,19 @@ class EvidenceEngine:
                 innermost.add(resolved[-1])
         return innermost
 
+    def _is_local_module(self, name: str) -> bool:
+        """True when `name` is a package or module inside this repository."""
+        top = name.split(".")[0].split("/")[0]
+        if not top:
+            return False
+        for candidate in (top, top + ".py"):
+            if (self.repo_root / candidate).exists():
+                return True
+        return any(
+            (self.repo_root / path).exists()
+            for path in (f"src/{top}", f"src/{top}.py", f"app/{top}", f"app/{top}.py")
+        )
+
     def detect_dependencies(self, graph: EvidenceGraph, error_text: str) -> None:
         """Record dependency evidence for missing-module errors.
 
@@ -493,6 +507,11 @@ class EvidenceEngine:
         commit that last touched the dependency manifest.
         """
         missing = extract_missing_dependency(error_text)
+        if missing is not None and self._is_local_module(missing):
+            # "cannot import name 'x' from 'app.pricing'" names the project's
+            # own package. That is a broken import inside the repo, not a
+            # dependency the manifest should have declared.
+            missing = None
         manifests = [name for name in MANIFEST_FILES if (self.repo_root / name).exists()]
         if missing is None and not manifests:
             return
