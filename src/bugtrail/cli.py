@@ -9,6 +9,7 @@ import typer
 from bugtrail import __version__
 from bugtrail.adapters.git import GitAdapter
 from bugtrail.config import load_config, write_default_config
+from bugtrail.demo import run_demo
 from bugtrail.investigation.pipeline import run_investigation
 from bugtrail.investigation.report import render_cost_summary, render_report
 from bugtrail.storage import Storage
@@ -42,6 +43,14 @@ def _main(
     version: bool = typer.Option(False, "--version", callback=_version_callback, is_eager=True),
 ) -> None:  # pragma: no cover - trivial
     pass
+
+
+@app.command()
+def demo(
+    keep: bool = typer.Option(False, "--keep", help="Keep the generated demo repository on disk."),
+) -> None:
+    """See BugTrail solve a bug in a throwaway repository."""
+    print(run_demo(keep=keep))
 
 
 @app.command()
