@@ -8,7 +8,7 @@ version = "0.1.2"
 description = "Find the likely root cause of bugs by connecting runtime errors with code, Git history, dependencies, and database evidence."
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "MIT" }
+license = { file = "LICENSE" }
 keywords = ["debugging", "stack-trace", "git-blame", "root-cause-analysis", "cli"]
 classifiers = [
   "Development Status :: 3 - Alpha",
@@ -31,9 +31,9 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/aka-khannaji/BugTrail"
-Source = "https://github.com/aka-khannaji/BugTrail"
-Issues = "https://github.com/aka-khannaji/BugTrail/issues"
+Homepage = "https://github.com/GetBugTrail/BugTrail"
+Source = "https://github.com/GetBugTrail/BugTrail"
+Issues = "https://github.com/GetBugTrail/BugTrail/issues"
 
 [project.scripts]
 bugtrail = "bugtrail.cli:app"

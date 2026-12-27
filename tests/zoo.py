@@ -1136,6 +1136,85 @@ GO_NIL_DEREF = Scenario(
     culprit_message="Remove connection guard",
 )
 
+CONTAINER_PATHS = Scenario(
+    name="container_paths",
+    notes=(
+        "Every frame path is an absolute container path (/app/...), the shape a "
+        "trace takes when it comes out of Docker or CI. The frame must still map "
+        "onto the repo file and blame the culprit."
+    ),
+    files={
+        "app/services/order_service.py": (
+            "def create_order(cart):\n"
+            "    return {\"ok\": True}\n"
+        ),
+    },
+    commits=(
+        CommitStep(
+            "Add discount lookup before order creation",
+            {
+                "app/services/order_service.py": (
+                    "def create_order(cart):\n"
+                    "    discount = cart[\"discount\"]\n"
+                    "    return {\"ok\": True}\n"
+                ),
+            },
+        ),
+    ),
+    error_text=(
+        "Traceback (most recent call last):\n"
+        "  File \"/app/views.py\", line 10, in checkout\n"
+        "    return create_order(cart)\n"
+        "  File \"/app/app/services/order_service.py\", line 2, in create_order\n"
+        "    discount = cart[\"discount\"]\n"
+        "KeyError: 'discount'\n"
+    ),
+    culprit_message="Add discount lookup before order creation",
+)
+
+
+IMPORT_NAME_REMOVED = Scenario(
+    name="import_name_removed",
+    notes=(
+        "Python API break: a function is replaced by a new one and an old caller "
+        "still imports it, so the error is 'cannot import name X'. The removing "
+        "commit must be found even though the trace's frame is an older file."
+    ),
+    files={
+        "app/pricing.py": (
+            "def apply_discount(total, code):\n"
+            "    return total * 0.9\n"
+        ),
+        "app/checkout.py": (
+            "from app.pricing import apply_discount\n"
+            "\n"
+            "\n"
+            "def checkout(cart):\n"
+            "    return apply_discount(sum(cart), 'SAVE10')\n"
+        ),
+    },
+    commits=(
+        CommitStep(
+            "Replace apply_discount with a promotions engine",
+            {
+                "app/pricing.py": (
+                    "def promotions(total, code):\n"
+                    "    return total * 0.9\n"
+                ),
+            },
+        ),
+    ),
+    error_text=(
+        "Traceback (most recent call last):\n"
+        "  File \"/app/app/checkout.py\", line 5, in checkout\n"
+        "    return apply_discount(sum(cart), 'SAVE10')\n"
+        "ImportError: cannot import name 'apply_discount' from 'app.pricing' "
+        "(/app/app/pricing.py)\n"
+    ),
+    culprit_message="Replace apply_discount with a promotions engine",
+)
+
+
 SCENARIOS: tuple[Scenario, ...] = (
     ORDER_SERVICE,
     CART_SERVICE,
@@ -1159,6 +1238,8 @@ SCENARIOS: tuple[Scenario, ...] = (
     TIMEOUT_WITH_LOGS,
     GO_INDEX_PANIC,
     GO_NIL_DEREF,
+    CONTAINER_PATHS,
+    IMPORT_NAME_REMOVED,
 )
 
 

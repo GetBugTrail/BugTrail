@@ -1,0 +1,60 @@
+name: Bug report
+description: Something in BugTrail is wrong or crashes
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before filing: run `bugtrail --version` and, if you can, the same
+        investigation with `--no-ai`. That tells us whether the AI step is involved.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: The command you ran and what it printed. Paste the full output, not a summary.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: For a wrong ranking, say which commit you believe is the cause and why.
+    validations:
+      required: true
+  - type: textarea
+    id: error-text
+    attributes:
+      label: The error text you gave BugTrail
+      description: |
+        Redact anything private. If the trace came from a container or CI, keep the
+        paths exactly as they were - they are the part we most need to see.
+      render: shell
+    validations:
+      required: false
+  - type: input
+    id: version
+    attributes:
+      label: BugTrail version
+      description: Output of `bugtrail --version`
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: OS and Python version
+      placeholder: Ubuntu 24.04, Python 3.12.3
+    validations:
+      required: true
+  - type: dropdown
+    id: language
+    attributes:
+      label: Which stack trace format
+      options:
+        - Python
+        - JavaScript / TypeScript (Node, V8)
+        - PHP / Laravel
+        - Go
+        - Other or not sure
+    validations:
+      required: false

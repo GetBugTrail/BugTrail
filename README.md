@@ -13,7 +13,6 @@ leave your machine).
 ```bash
 # 1. Install (no account needed)
 pip install getbugtrail
-# pre-publication: pip install "bugtrail @ git+https://github.com/aka-khannaji/BugTrail.git"
 
 # 2. Point BugTrail at your repo
 cd your-project
@@ -37,32 +36,49 @@ saves the full session to `.bugtrail/sessions/` for later (`bugtrail report`).
 
 1. **Parse** the stack trace into an evidence graph (exception, frames, files, logs, database queries, dependencies).
 2. **Connect** it to your repo: blame the lines that appear in the trace, scan recent commits, detect whitespace-only cosmetic commits, extract timestamped log lines, and resolve missing-module errors against your manifests (`package.json`, `composer.json`, `requirements.txt`, `pyproject.toml`).
-3. **Rank deterministically** — every hypothesis gets a confidence score with human-readable reasons (e.g. *"commit message mentions 'failed'"*). No AI required.
+3. **Rank deterministically** — every hypothesis gets an evidence strength with human-readable reasons (e.g. *"commit message mentions 'failed'"*). No AI required.
 4. **Reason over it (optional)** — an LLM reads the ranked evidence and adds a plain-English note. The ranking is decided by evidence, never delegated to the model.
+
+## What it does not do
+
+- It ranks suspects from git history; it does not prove a cause. "Evidence strength"
+  says how strong the evidence behind the top suspect is, not the chance it is right.
+- A blame hit names the commit that last touched the failing line. That is often,
+  not always, the change that caused the bug.
+- Frames that point into installed packages or another machine's paths resolve only
+  when the repo holds the same file; when nothing resolves, the report says so.
+- No runtime data: no Sentry, no tracing, no server logs unless you paste them.
+- No autofix.
 
 ## AI setup
 
-Three ways to get the AI note — pick one:
+The AI step is optional and always last: it reads the ranked evidence and writes a
+plain-English note. It never decides the ranking, and BugTrail is fully functional
+without it.
 
-**Free local (recommended, $0, private):** run the bundled microservice with Docker:
+**Free and local with Ollama (recommended, $0, nothing leaves the machine):**
 
 ```bash
-docker run -p 8000:8000 ghcr.io/aka-khannaji/bugtrail-ai:latest
-bugtrail init --base-url http://127.0.0.1:8000/v1 --model qwen2.5-coder-0.5b-instruct
+ollama pull qwen2.5-coder:1.5b
+bugtrail init --base-url http://localhost:11434/v1 --model qwen2.5-coder:1.5b
 ```
 
-**BYO key:** any OpenAI-compatible provider (OpenAI, Groq's free tier, Ollama):
+**Bring your own key** — any OpenAI-compatible provider (OpenAI, Groq's free tier):
 
 ```bash
 bugtrail init --base-url https://api.groq.com/openai/v1 --model llama-3.1-8b-instant
 export BUGTRAIL_API_KEY=...    # read from env; never stored in config
 ```
 
-**No AI at all:** BugTrail is fully functional without it — `--no-ai` forces
-deterministic-only mode, or set `privacy.scope = "local"` in `bugtrail.toml`.
+**No AI at all:** `--no-ai` forces deterministic-only mode, or set
+`privacy.scope = "local"` in `bugtrail.toml`.
 
 Local endpoints (`localhost`, `127.0.0.1`, etc.) are auto-detected and billed **$0**.
 Every investigation prints an itemized AI cost ledger.
+
+The bundled microservice in `services/bugtrail-ai/` is the same idea with a model
+baked into a container. It is not published as an image yet, so building it
+yourself is the only way to use it; Ollama is the shorter path.
 
 ## Privacy
 
@@ -103,7 +119,7 @@ jobs:
           script: |
             const fs = require('fs');
             fs.writeFileSync('bugtrail-body.txt', context.payload.issue.body || '');
-      - uses: aka-khannaji/BugTrail@main
+      - uses: GetBugTrail/BugTrail@main
         id: investigate
         with:
           error-file: bugtrail-body.txt
@@ -129,7 +145,7 @@ note; without them the action is deterministic-only.
 ## Development
 
 ```bash
-git clone https://github.com/aka-khannaji/BugTrail.git
+git clone https://github.com/GetBugTrail/BugTrail.git
 cd bugtrail
 uv sync                    # or: pip install -e ".[dev]"
 uv run pytest              # or: python -m pytest

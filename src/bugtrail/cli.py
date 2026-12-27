@@ -9,6 +9,7 @@ import typer
 from bugtrail import __version__
 from bugtrail.adapters.git import GitAdapter
 from bugtrail.config import load_config, write_default_config
+from bugtrail.demo import run_demo
 from bugtrail.investigation.pipeline import run_investigation
 from bugtrail.investigation.report import render_cost_summary, render_report
 from bugtrail.storage import Storage
@@ -42,6 +43,14 @@ def _main(
     version: bool = typer.Option(False, "--version", callback=_version_callback, is_eager=True),
 ) -> None:  # pragma: no cover - trivial
     pass
+
+
+@app.command()
+def demo(
+    keep: bool = typer.Option(False, "--keep", help="Keep the generated demo repository on disk."),
+) -> None:
+    """See BugTrail solve a bug in a throwaway repository."""
+    print(run_demo(keep=keep))
 
 
 @app.command()
@@ -115,7 +124,8 @@ def investigate(
         if config.ai_enabled and not session.ai_summary:
             print(
                 "\nTip: AI is configured but unreachable. Start the local service "
-                "(`docker run -p 8000:8000 ghcr.io/aka-khannaji/bugtrail-ai:latest`) or "
+                "(run a local OpenAI-compatible endpoint such as Ollama at "
+                "http://localhost:11434/v1) or "
                 "check your BUGTRAIL_API_KEY / base_url.",
                 file=sys.stderr,
             )

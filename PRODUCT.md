@@ -37,7 +37,7 @@ another Sentry clone.
 2. **Bug zoo ≥ 20 real scenarios**; the eval harness asserts the correct root cause
    ranks **top-3** (or honestly low-confidence) on **every** fixture.
 3. **Dogfooded on ≥ 2 non-trivial external repos** with genuinely new bugs solved
-   (an internal project counts as one; we pick a second).
+   (an internal work repo counts as one; we pick a second).
 4. Deterministic quality holds with AI off (A/B: zoo pass-rate with `--no-ai` ≈ with AI).
 5. `bugtrail` installs anywhere (`pip install getbugtrail`) and the console
    script works on CI-clean runners.
@@ -94,7 +94,7 @@ real bugs.
    by the winning hypothesis — not boilerplate.
 
 **Exit criterion:** zoo ≥ 20 with top-3/low-confidence assertions all passing;
-dogfooded on an internal project plus one fresh external repo with real new bugs; report
+dogfooded on an internal work repo plus one fresh external repo with real new bugs; report
 includes timeline + actionable next-investigation; `--no-ai` pass-rate within ~5 pts
 of AI pass-rate.
 
@@ -175,7 +175,7 @@ The zoo pass-rate is the single number we optimize. Everything else is plumbing.
 2. **Language order after Go** — Java vs Rust vs Ruby next? (Not needed until Phase 3.)
 3. **Integration priority** (Phase 4) — Sentry first, or VS Code, or CI variant?
    Decide when Phase 3 lands.
-4. **Public identity** — placeholders filled with the real repo (`aka-khannaji/BugTrail`); done as part of the PyPI publish (2026-08-18).
+4. **Public identity** — placeholders filled with the real repo (`GetBugTrail/BugTrail`); done as part of the PyPI publish (2026-08-18).
 5. **Monetization timing** — parked at Phase 5; revisit on real usage signals.
 
 ## 10. Immediate backlog (Phase 2, sprint 1 — highest value first)
