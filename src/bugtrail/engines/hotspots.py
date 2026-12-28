@@ -187,16 +187,19 @@ def render(stats: list[FileStats], *, since: str | None, until: str | None) -> s
     window = f"{since or 'start'} to {until or 'HEAD'}"
     if not stats:
         return f"No bug-fix commits found in {window}. Nothing to rank."
+    from bugtrail import ui
+
     lines = [
-        "BUGTRAIL HOTSPOTS",
-        "=" * 70,
+        ui.heading("BUGTRAIL HOTSPOTS"),
         f"Window: {window}",
         "",
         f"{'score':>5}  {'fixes':>5}  {'fix%':>5}  {'branch':>6}  {'churn':>7}  file",
     ]
+    from bugtrail import ui
+
     for s in stats:
         lines.append(
-            f"{s.score:>5.1f}  {s.fixes:>5}  {s.fix_ratio * 100:>4.0f}%  "
+            f"{ui.score(s.score)}  {s.fixes:>5}  {s.fix_ratio * 100:>4.0f}%  "
             f"{s.branches:>6}  {s.churn:>7}  {s.path}"
         )
     lines += [

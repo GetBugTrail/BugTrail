@@ -180,9 +180,10 @@ def impacted_tests(repo: Path, changed: list[str], *, depth: int = 8) -> Impact:
 def render(impact: Impact) -> str:
     if not impact.changed:
         return "No changed files given, nothing to select."
+    from bugtrail import ui
+
     lines = [
-        "BUGTRAIL TEST IMPACT",
-        "=" * 70,
+        ui.heading("BUGTRAIL TEST IMPACT"),
         f"{len(impact.changed)} changed file(s), {impact.total_tests} test file(s) in the repo",
         "",
         f"selected {len(impact.tests)} test file(s) "

@@ -1,0 +1,15 @@
+Read closely
+======================================================================
+  cart.py
+
+file     why                                                
+───────  ───────────────────────────────────────────────────
+cart.py  hotspot: 1 bug-fix commits touched it (score 100.0)
+
+Coverage
+======================================================================
+  no coverage report supplied, changed-line coverage not checked
+
+checked: hotspot history of the changed files; tests reachable from the changed files by imports; symbols removed by the diff that are still referenced ...
+not checked: whether the change is correct, or whether it fixes what it claims; anything a model would have to read to judge, such as intent or naming; dynamic imports, plugin registries and data-driven tests ...
+deterministic checks only; no model was used

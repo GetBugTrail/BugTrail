@@ -18,11 +18,11 @@ from bugtrail.engines.impact import impacted_tests
 from bugtrail.engines.impact import render as render_impact
 from bugtrail.investigation.pipeline import run_investigation
 from bugtrail.investigation.report import render_cost_summary, render_report
-from bugtrail.review import render_markdown
 from bugtrail.review import review as run_review
 from bugtrail.storage import Storage
 from bugtrail.study import render as render_study
 from bugtrail.study import run_study
+from bugtrail.ui import render_review_terminal
 
 
 def _enable_utf8() -> None:
@@ -51,8 +51,11 @@ def _version_callback(value: bool) -> None:
 @app.callback()
 def _main(
     version: bool = typer.Option(False, "--version", callback=_version_callback, is_eager=True),
+    no_color: bool = typer.Option(False, "--no-color", help="Plain output, no colour or boxes."),
 ) -> None:  # pragma: no cover - trivial
-    pass
+    from bugtrail import ui
+
+    ui.configure(no_color=no_color)
 
 
 @app.command()
@@ -251,8 +254,13 @@ def review(
     coverage: Path | None = typer.Option(None, "--coverage", help="Cobertura XML for changed-line coverage."),
     hotspot_since: str | None = typer.Option(None, "--hotspot-since", help="Window for the hotspot history."),
     as_json: bool = typer.Option(False, "--json", help="Machine-readable output."),
+    as_markdown: bool = typer.Option(False, "--markdown", help="Render the pull-request comment."),
+    no_color: bool = typer.Option(False, "--no-color", help="Plain output, no colour or boxes."),
 ) -> None:
     """Risk signals for a pull request, computed from the diff."""
+    from bugtrail import ui as _ui
+
+    _ui.configure(no_color=no_color)
     repo = _repo_root()
     result = run_review(repo, base, head, coverage_file=coverage, hotspot_since=hotspot_since)
     if as_json:
@@ -269,7 +277,12 @@ def review(
             "not_checked": result.not_checked,
         }, indent=2))
         return
-    print(render_markdown(result))
+    if as_markdown:
+        from bugtrail.review import render_markdown
+
+        print(render_markdown(result))
+        return
+    print(render_review_terminal(result))
 
 
 @app.command()
@@ -278,8 +291,12 @@ def impacted(
     until: str = typer.Option("HEAD", "--until", help="Head revision."),
     file: list[str] = typer.Option(None, "--file", help="Changed files, instead of a git range."),
     as_json: bool = typer.Option(False, "--json", help="Machine-readable output."),
+    no_color: bool = typer.Option(False, "--no-color", help="Plain output, no colour or boxes."),
 ) -> None:
     """List the test files a change touches, by import reachability."""
+    from bugtrail import ui as _ui
+
+    _ui.configure(no_color=no_color)
     repo = _repo_root()
     if file:
         changed = list(file)
@@ -315,8 +332,12 @@ def study(
     as_json: bool = typer.Option(False, "--json", help="Machine-readable output."),
     min_file3: float | None = typer.Option(None, "--min-file3", help="Fail if file@3 drops below this rate."),
     min_hit3: float | None = typer.Option(None, "--min-hit3", help="Fail if hit@3 drops below this rate."),
+    no_color: bool = typer.Option(False, "--no-color", help="Plain output, no colour or boxes."),
 ) -> None:
     """Replay a corpus of known bugs and report the measured hit rates."""
+    from bugtrail import ui as _ui
+
+    _ui.configure(no_color=no_color)
     if not Path(corpus).exists():
         print(f"Error: no corpus at {corpus}", file=sys.stderr)
         raise typer.Exit(1)
@@ -347,8 +368,12 @@ def hotspots(
     until: str | None = typer.Option(None, "--until", help="Only commits before this date."),
     top: int = typer.Option(15, "--top", help="How many files to show."),
     as_json: bool = typer.Option(False, "--json", help="Machine-readable output."),
+    no_color: bool = typer.Option(False, "--no-color", help="Plain output, no colour or boxes."),
 ) -> None:
     """Rank the files where bug fixes keep landing."""
+    from bugtrail import ui as _ui
+
+    _ui.configure(no_color=no_color)
     repo = _git_root()
     if repo is None:
         print("Error: not inside a git repository.", file=sys.stderr)
