@@ -11,7 +11,7 @@ on:
 
 jobs:
   accuracy:
-    name: accuracy study (frame slice: file@3 >= 0.69, hit@3 >= 0.30)
+    name: "accuracy study (frame slice: file@3 >= 0.69, hit@3 >= 0.30)"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
