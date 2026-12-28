@@ -11,8 +11,9 @@ leave your machine).
 ## Quickstart
 
 ```bash
-# 1. Install (no account needed)
-pip install getbugtrail
+# 1. Install (no account needed). PyPI still carries 0.1.2; this gets 0.2.0.
+pip install "bugtrail @ git+https://github.com/GetBugTrail/BugTrail.git"
+# once 0.2.0 is on PyPI this becomes:  pip install getbugtrail
 
 # 2. Point BugTrail at your repo
 cd your-project
