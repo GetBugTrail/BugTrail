@@ -64,6 +64,10 @@ def render_report(session: InvestigationSession) -> str:
             lines.append(
                 "Those paths come from another machine, a container or an installed package."
             )
+            lines.append(
+                "To get a lead from this repo, include at least one frame from your own "
+                "package, or paste the app's log lines around the failure."
+            )
 
     lines.append("")
     lines.append("EVIDENCE")

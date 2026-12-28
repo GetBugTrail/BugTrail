@@ -140,6 +140,9 @@ jobs:
             });
 ```
 
+The action needs the repository's full history: without `fetch-depth: 0` the checkout is
+shallow and there is nothing for blame to look at, so the report will have no lead.
+
 Pass `base-url` and `model` inputs (and a `BUGTRAIL_API_KEY` secret) to enable the AI
 note; without them the action is deterministic-only.
 
