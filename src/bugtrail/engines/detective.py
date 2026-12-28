@@ -64,6 +64,8 @@ class DetectiveEngine:
                 )
                 if node.data.get("manifest_signal"):
                     entry["manifest"] = True
+                if node.data.get("identifier_fallback"):
+                    entry["identifier"] = True
                 if base >= 1.0 and frames:
                     entry["blame"] = True
                     line = frames[0]["line"]
@@ -119,6 +121,10 @@ class DetectiveEngine:
                 entry["reasons"].append(
                     f"Commit {sha[:10]} changed the manifest for a dependency the error names"
                 )
+            if entry.get("identifier"):
+                entry["reasons"].append(
+                    "the error names a symbol this commit changed; no frame of the trace is in the repo"
+                )
             commit_node = commits.get(sha)
             if commit_node is not None and commit_node.data.get("cosmetic"):
                 entry["score"] *= 0.15
@@ -162,7 +168,12 @@ class DetectiveEngine:
         change caused the bug". A removed symbol is the strongest, because the
         error itself says the symbol is gone.
         """
-        if entry.get("manifest"):
+        if entry.get("identifier"):
+            confidence, basis = (
+                0.3,
+                "the error names a symbol this commit changed; no frame of the trace is in the repo",
+            )
+        elif entry.get("manifest"):
             confidence, basis = 0.8, "the error names a dependency this commit changed in the manifest"
         elif entry.get("symbol"):
             confidence, basis = 0.8, "the commit removes a symbol the error says is missing"

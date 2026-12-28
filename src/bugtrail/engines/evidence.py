@@ -223,6 +223,22 @@ def extract_missing_symbol(error_text: str) -> str | None:
     return None
 
 
+NAMED_TOKEN_PATTERNS: list[re.Pattern] = [
+    re.compile(r"has no attribute ['\"]([\w]+)['\"]", re.IGNORECASE),
+    re.compile(r"unexpected keyword argument ['\"]([\w]+)['\"]", re.IGNORECASE),
+    re.compile(r"missing \d+ required (?:positional )?argument: ['\"]([\w]+)['\"]", re.IGNORECASE),
+]
+
+
+def extract_named_token(error_text: str) -> str | None:
+    """A symbol the error names in prose, when there is no usable frame."""
+    for pattern in NAMED_TOKEN_PATTERNS:
+        match = pattern.search(error_text)
+        if match:
+            return match.group(1)
+    return None
+
+
 def extract_missing_dependency(error_text: str) -> str | None:
     """Package/module name the error says is missing, or None."""
     for pattern, group in MISSING_DEP_PATTERNS:
@@ -396,6 +412,7 @@ class EvidenceEngine:
             self.add_log_evidence(graph, error_text)
             self.detect_request(graph, error_text)
             self.detect_dependencies(graph, error_text)
+            self.attach_identifier_fallback(graph, error_text)
         return exc
 
     def _normalize_frames(self, exc) -> None:
@@ -546,6 +563,49 @@ class EvidenceEngine:
             pseudo = {"file": target, "line": 1, "fn": None}
             if pseudo not in frames:
                 frames.append(pseudo)
+
+    def attach_identifier_fallback(self, graph: EvidenceGraph, error_text: str) -> None:
+        """When no frame maps into the repo, follow the symbol the error names.
+
+        Most real bug reports are like this: the traceback is user code plus a
+        library the repo does not contain, so blame has nothing to bite on. The
+        error still names something ("has no attribute 'astype'", "unexpected
+        keyword argument 'sample_weight'"), and the commits that changed that
+        name are the only leads the repository can offer. They are weak leads
+        and are scored as such - never presented as a root cause.
+        """
+        if self._any_resolved_frame(graph):
+            return
+        if not getattr(self.git, "available", False):
+            return
+        symbol = extract_missing_symbol(error_text) or extract_named_token(error_text)
+        if not symbol:
+            return
+        commits = getattr(self.git, "commits_touching", None)
+        if commits is None:
+            return
+        recent = {info["sha"]: info for info in self.git.recent_commits(30)}
+        for sha in commits(symbol, 30)[:5]:
+            info = recent.get(sha)
+            if info is None:
+                continue
+            commit = graph.ensure_commit(
+                sha, info["message"], author=info["author"], date=info["date"]
+            )
+            for index, rel in enumerate(self.git.changed_files(sha)):
+                if index >= MAX_FILES_SCORED_PER_COMMIT:
+                    break
+                node = graph.file_node(rel)
+                node.data["identifier_fallback"] = symbol
+                # The detective only ranks files that carry a frame; this lead
+                # comes from the error's prose, so give the file a stand-in.
+                frames = node.data.setdefault("frames", [])
+                pseudo = {"file": rel, "line": 1, "fn": None, "synthetic": True}
+                if pseudo not in frames:
+                    frames.append(pseudo)
+                graph.link(node.id, REL_FILE_MODIFIED_BY, commit.id)
+                strength = node.data.setdefault("commit_strength", {})
+                strength[sha] = max(strength.get(sha, 0.0), 0.3)
 
     def _any_resolved_frame(self, graph: EvidenceGraph) -> bool:
         """True when at least one stack frame maps onto a real repo file."""

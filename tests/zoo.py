@@ -1215,6 +1215,38 @@ IMPORT_NAME_REMOVED = Scenario(
 )
 
 
+NO_REPO_FRAME_NAMED_SYMBOL = Scenario(
+    name="no_repo_frame_named_symbol",
+    notes=(
+        "The majority real-world shape: the traceback has no frame from the "
+        "project at all, but the error names a symbol ('unexpected keyword "
+        "argument fmt') and a commit changed that symbol. The fallback must "
+        "surface that commit, at honestly low confidence."
+    ),
+    files={
+        "app/report.py": (
+            "def render(rows, fmt=None):\n"
+            "    return [row for row in rows]\n"
+        ),
+    },
+    commits=(
+        CommitStep(
+            "Drop fmt argument from render",
+            {
+                "app/report.py": (
+                    "def render(rows):\n"
+                    "    return [row for row in rows]\n"
+                ),
+            },
+        ),
+    ),
+    error_text=(
+        "TypeError: render() got an unexpected keyword argument 'fmt'\n"
+    ),
+    culprit_message="Drop fmt argument from render",
+)
+
+
 SCENARIOS: tuple[Scenario, ...] = (
     ORDER_SERVICE,
     CART_SERVICE,
@@ -1240,6 +1272,7 @@ SCENARIOS: tuple[Scenario, ...] = (
     GO_NIL_DEREF,
     CONTAINER_PATHS,
     IMPORT_NAME_REMOVED,
+    NO_REPO_FRAME_NAMED_SYMBOL,
 )
 
 

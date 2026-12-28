@@ -109,6 +109,18 @@ class GitAdapter:
             out = ""
         return [line for line in out.splitlines() if line]
 
+    def commits_touching(self, token: str, depth: int = 30) -> list[str]:
+        """Commits whose diff added or removed `token` (git log -S).
+
+        Used when a trace has no frame inside the repo: the error still names a
+        symbol, and the commit that changed that symbol is the best lead left.
+        """
+        try:
+            out = self._git("log", f"-{depth}", "-S", token, "--format=%H", "--no-merges")
+        except RuntimeError:
+            return []
+        return [line.strip() for line in out.splitlines() if line.strip()]
+
     def diff_stat(self, sha: str) -> str:
         try:
             out = self._git("show", "--stat", "--format=%s", sha)
