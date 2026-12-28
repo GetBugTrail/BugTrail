@@ -28,6 +28,17 @@ bugtrail demo
 `bugtrail demo` builds a four-commit repository, plants a real bug, and runs the real
 investigation on it. The newest commit only edits the README; the culprit is older.
 
+## Risk signals on a pull request
+
+```bash
+bugtrail review --base origin/main    # add --coverage coverage.xml for changed-line coverage
+```
+
+One comment per pull request: which changed files are hotspots in your history, which tests to run
+first, which symbols the diff removes while other code still uses them, where error handling
+changed, and what the tests do not cover. It says what it did not check, and it does not grade the
+pull request: [docs/pr-risk.md](docs/pr-risk.md).
+
 ## Which tests does this change touch?
 
 ```bash

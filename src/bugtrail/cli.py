@@ -17,6 +17,8 @@ from bugtrail.engines.impact import impacted_tests
 from bugtrail.engines.impact import render as render_impact
 from bugtrail.investigation.pipeline import run_investigation
 from bugtrail.investigation.report import render_cost_summary, render_report
+from bugtrail.review import render_markdown
+from bugtrail.review import review as run_review
 from bugtrail.storage import Storage
 from bugtrail.study import render as render_study
 from bugtrail.study import run_study
@@ -194,6 +196,34 @@ def history(limit: int = typer.Option(20, "--limit", help="How many sessions to 
         confidence = f"  {item['top_confidence'] * 100:.0f}%" if item["top_confidence"] else ""
         print(f"{item['created_at']}  {exc:<28} {top[:60]}{confidence}")
         print(f"      {item['id']}  {item['repo_root']}")
+
+
+@app.command()
+def review(
+    base: str = typer.Option("origin/main", "--base", help="Base revision of the pull request."),
+    head: str = typer.Option("HEAD", "--head", help="Head revision."),
+    coverage: Path | None = typer.Option(None, "--coverage", help="Cobertura XML for changed-line coverage."),
+    hotspot_since: str | None = typer.Option(None, "--hotspot-since", help="Window for the hotspot history."),
+    as_json: bool = typer.Option(False, "--json", help="Machine-readable output."),
+) -> None:
+    """Risk signals for a pull request, computed from the diff."""
+    repo = _repo_root()
+    result = run_review(repo, base, head, coverage_file=coverage, hotspot_since=hotspot_since)
+    if as_json:
+        import json
+
+        print(json.dumps({
+            "base": result.base,
+            "head": result.head,
+            "flagged": [{"path": f.path, "score": f.score, "reasons": f.reasons} for f in result.flagged],
+            "tests": result.tests,
+            "total_tests": result.total_tests,
+            "coverage": result.coverage,
+            "uncovered_changed": result.uncovered_changed,
+            "not_checked": result.not_checked,
+        }, indent=2))
+        return
+    print(render_markdown(result))
 
 
 @app.command()

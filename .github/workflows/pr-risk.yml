@@ -1,0 +1,76 @@
+name: PR risk review
+
+# Deterministic risk signals on a pull request: hotspots among the changed files, the tests to
+# run first, symbols removed while still referenced, guard and broad-except changes, and
+# changed-line coverage when a report is supplied. No model is called, and the comment says what
+# it did not check.
+#
+# Reusable: a repository can call it with
+#   jobs:
+#     bugtrail:
+#       uses: GetBugTrail/BugTrail/.github/workflows/pr-risk.yml@v1
+#       permissions: { contents: read, pull-requests: write }
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_call:
+    inputs:
+      ref:
+        description: BugTrail ref to install (a tag once v1.1.0 exists).
+        required: false
+        default: main
+      coverage-path:
+        description: Path to a Cobertura XML coverage report, if your CI produces one.
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # hotspots and blame need history
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install BugTrail
+        run: pip install -q "bugtrail @ git+https://github.com/GetBugTrail/BugTrail@${{ inputs.ref || 'main' }}"
+
+      - name: Compute the risk review
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          COVERAGE: ${{ inputs.coverage-path }}
+        run: |
+          if [ -n "$COVERAGE" ] && [ -f "$COVERAGE" ]; then
+            bugtrail review --base "$BASE" --head "$HEAD" --coverage "$COVERAGE" > review.md
+          else
+            bugtrail review --base "$BASE" --head "$HEAD" > review.md
+          fi
+          cat review.md
+
+      - name: Post or update the comment
+        uses: actions/github-script@v7
+        env:
+          REVIEW_PATH: review.md
+        with:
+          script: |
+            const fs = require('fs');
+            const marker = '<!-- bugtrail-risk -->';
+            const body = marker + '\n' + fs.readFileSync(process.env.REVIEW_PATH, 'utf8');
+            const { owner, repo } = context.repo;
+            const issue_number = context.payload.pull_request.number;
+            const comments = await github.rest.issues.listComments({ owner, repo, issue_number, per_page: 100 });
+            const existing = comments.data.find(c => c.body && c.body.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number, body });
+            }

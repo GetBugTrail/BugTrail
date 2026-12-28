@@ -1,0 +1,255 @@
+"""PR risk: what a reviewer needs from a diff, computed rather than guessed.
+
+Every signal here is arithmetic over the diff, the repository and its history. Nothing calls a
+model. The output names the files to read closely and says plainly what it did not check.
+"""
+
+from __future__ import annotations
+
+import re
+import subprocess
+import xml.etree.ElementTree as ET
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from bugtrail.engines.hotspots import rank_hotspots
+from bugtrail.engines.impact import impacted_tests, is_source, is_test_path
+
+DEFINITION = re.compile(r"^-\s*(?:async\s+)?(?:def|function|class)\s+(\w+)")
+MODULE_ASSIGN = re.compile(r"^-([A-Z_][A-Z0-9_]{2,})\s*=")
+REMOVED_GUARD = re.compile(r"^-\s*(?:if\s+.*(?:is None|== None|not\s+\w+)|try:|except\b|raise\b)")
+BROAD_EXCEPT = re.compile(r"^\+\s*except\s*(?:Exception|BaseException)?\s*(?:as\s+\w+)?\s*:")
+
+SKIP_DIRS = {"tests", "test", "spec", "__tests__", "docs", "doc"}
+
+
+@dataclass
+class FileRisk:
+    path: str
+    added: int = 0
+    removed: int = 0
+    hotspot: float = 0.0
+    hotspot_fixes: int = 0
+    removed_symbols: list[str] = field(default_factory=list)
+    still_referenced: dict[str, int] = field(default_factory=dict)
+    removed_guards: int = 0
+    broad_excepts: int = 0
+    reasons: list[str] = field(default_factory=list)
+
+    @property
+    def score(self) -> float:
+        score = 0.0
+        if self.hotspot:
+            score += 1.5
+        if any(self.still_referenced.values()):
+            score += 2.0
+        if self.removed_guards:
+            score += 0.5 * min(self.removed_guards, 3)
+        if self.broad_excepts:
+            score += 0.5 * min(self.broad_excepts, 2)
+        if self.removed + self.added > 200:
+            score += 0.5
+        return round(score, 2)
+
+
+@dataclass
+class Review:
+    base: str
+    head: str
+    files: list[FileRisk] = field(default_factory=list)
+    tests: list[str] = field(default_factory=list)
+    total_tests: int = 0
+    coverage: str = "not supplied"
+    uncovered_changed: int = 0
+    changed_tests: list[str] = field(default_factory=list)
+    checked: list[str] = field(default_factory=list)
+    not_checked: list[str] = field(default_factory=list)
+
+    @property
+    def flagged(self) -> list[FileRisk]:
+        return sorted([f for f in self.files if f.score > 0], key=lambda f: (-f.score, f.path))
+
+
+def _git(repo: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", "-C", str(repo), *args], capture_output=True, text=True
+    ).stdout
+
+
+def changed_files(repo: Path, base: str, head: str) -> list[str]:
+    out = _git(repo, "diff", "--name-only", f"{base}...{head}")
+    return [line for line in out.splitlines() if line.strip()]
+
+
+def diff_for(repo: Path, base: str, head: str, path: str) -> str:
+    return _git(repo, "diff", "--unified=0", f"{base}...{head}", "--", path)
+
+
+def _count_references(repo: Path, symbol: str, defining_file: str) -> int:
+    out = subprocess.run(
+        ["git", "-C", str(repo), "grep", "-I", "-w", "-c", symbol, "--", "*.py", "*.js", "*.ts", "*.php", "*.go"],
+        capture_output=True, text=True,
+    ).stdout
+    total = 0
+    for line in out.splitlines():
+        path, _, count = line.rpartition(":")
+        if not count.isdigit():
+            continue
+        if path.replace("\\", "/") == defining_file:
+            continue
+        total += int(count)
+    return total
+
+
+def parse_coverage(path: Path) -> dict[str, set[int]]:
+    """Cobertura-style XML: file -> covered line numbers."""
+    covered: dict[str, set[int]] = {}
+    tree = ET.parse(path)
+    for cls in tree.iter("class"):
+        filename = cls.get("filename") or ""
+        lines = {int(line.get("number")) for line in cls.iter("line") if int(line.get("hits") or 0) > 0}
+        if filename:
+            covered.setdefault(filename.replace("\\", "/"), set()).update(lines)
+    return covered
+
+
+def _changed_line_numbers(diff: str) -> set[int]:
+    numbers: set[int] = set()
+    current = 0
+    for line in diff.splitlines():
+        if line.startswith("@@"):
+            match = re.search(r"\+(\d+)(?:,(\d+))?", line)
+            if match:
+                current = int(match.group(1))
+            continue
+        if line.startswith("+") and not line.startswith("+++"):
+            numbers.add(current)
+            current += 1
+        elif line.startswith(" "):
+            current += 1
+    return numbers
+
+
+def review(repo: Path, base: str, head: str, *, coverage_file: Path | None = None,
+           hotspot_since: str | None = None) -> Review:
+    repo = Path(repo)
+    result = Review(base=base, head=head)
+    paths = changed_files(repo, base, head)
+    source_paths = [p for p in paths if is_source(p)]
+    result.changed_tests = [p for p in paths if is_test_path(p)]
+
+    hotspots = {s.path: s for s in rank_hotspots(repo, since=hotspot_since, top=200)}
+    impact = impacted_tests(repo, source_paths)
+    result.tests = impact.tests
+    result.total_tests = impact.total_tests
+
+    for path in source_paths:
+        diff = diff_for(repo, base, head, path)
+        risk = FileRisk(path=path)
+        for line in diff.splitlines():
+            if line.startswith("+") and not line.startswith("+++"):
+                risk.added += 1
+            elif line.startswith("-") and not line.startswith("---"):
+                risk.removed += 1
+            if REMOVED_GUARD.match(line):
+                risk.removed_guards += 1
+            if BROAD_EXCEPT.match(line):
+                risk.broad_excepts += 1
+            match = DEFINITION.match(line) or MODULE_ASSIGN.match(line)
+            if match:
+                symbol = match.group(1)
+                if symbol not in risk.removed_symbols:
+                    risk.removed_symbols.append(symbol)
+        for symbol in risk.removed_symbols:
+            refs = _count_references(repo, symbol, path)
+            if refs:
+                risk.still_referenced[symbol] = refs
+        hot = hotspots.get(path)
+        if hot is not None:
+            risk.hotspot = hot.score
+            risk.hotspot_fixes = hot.fixes
+        if hot is not None:
+            risk.reasons.append(f"hotspot: {hot.fixes} bug-fix commits touched it (score {hot.score})")
+        for symbol, refs in risk.still_referenced.items():
+            risk.reasons.append(f"removes {symbol}, still used {refs} time(s) elsewhere")
+        if risk.removed_guards:
+            risk.reasons.append(f"removes {risk.removed_guards} guard or error-handling line(s)")
+        if risk.broad_excepts:
+            risk.reasons.append(f"adds {risk.broad_excepts} broad except clause(s)")
+        result.files.append(risk)
+
+    if coverage_file and Path(coverage_file).exists():
+        covered = parse_coverage(Path(coverage_file))
+        uncovered = 0
+        for path in source_paths:
+            diff = diff_for(repo, base, head, path)
+            changed_lines = _changed_line_numbers(diff)
+            if not changed_lines:
+                continue
+            hit = covered.get(path, set())
+            uncovered += len(changed_lines - hit)
+        result.uncovered_changed = uncovered
+        result.coverage = f"supplied ({coverage_file})"
+    else:
+        result.coverage = "not supplied"
+
+    result.checked = [
+        "hotspot history of the changed files",
+        "tests reachable from the changed files by imports",
+        "symbols removed by the diff that are still referenced",
+        "guard and broad-except changes in the diff",
+        "changed lines against coverage, when a coverage report is supplied",
+    ]
+    result.not_checked = [
+        "whether the change is correct, or whether it fixes what it claims",
+        "anything a model would have to read to judge, such as intent or naming",
+        "dynamic imports, plugin registries and data-driven tests",
+        "coverage, when no report is supplied"
+        if result.coverage == "not supplied"
+        else "coverage outside the supplied report",
+        "performance, security and dependency risk",
+    ]
+    return result
+
+
+def render_markdown(r: Review) -> str:
+    flagged = r.flagged
+    lines = ["## BugTrail risk review", ""]
+    if flagged:
+        names = ", ".join(f"`{f.path}`" for f in flagged[:3])
+        lines += [f"**Read closely: {names}.**", ""]
+    else:
+        lines += ["**Nothing in this diff tripped a signal.** That is not a clean bill of health; it "
+                  "means the computed checks below found nothing to say.", ""]
+
+    if flagged:
+        lines += ["| file | why |", "| --- | --- |"]
+        for f in flagged[:8]:
+            lines.append(f"| `{f.path}` | {'; '.join(f.reasons) or 'large diff'} |")
+        lines.append("")
+
+    if r.tests:
+        shown = ", ".join(f"`{t}`" for t in r.tests[:10])
+        more = f" and {len(r.tests) - 10} more" if len(r.tests) > 10 else ""
+        lines += [f"**Tests to run first** ({len(r.tests)} of {r.total_tests} test files): {shown}{more}",
+                  "This is a run order, not permission to skip the rest: it is import reachability, "
+                  "so dynamic imports and data-driven tests can be missed.", ""]
+    elif r.total_tests:
+        lines += ["**No test file reaches the changed code by imports.** Either the change is not "
+                  "covered, or the tests reach it in a way the graph cannot see.", ""]
+
+    if r.coverage == "not supplied":
+        lines += ["**Coverage:** no coverage report supplied, so changed-line coverage was not "
+                  "checked. Pass a Cobertura XML to enable it.", ""]
+    else:
+        lines += [f"**Coverage:** {r.uncovered_changed} changed line(s) not covered by the supplied "
+                  f"report ({r.coverage}).", ""]
+
+    lines += ["<details><summary>What this checked</summary>", ""]
+    lines += [f"- {item}" for item in r.checked]
+    lines += ["", "</details>", "", "<details><summary>What this did not check</summary>", ""]
+    lines += [f"- {item}" for item in r.not_checked]
+    lines += ["", "</details>", "",
+              "_Deterministic checks over the diff and the repository. No model was used, and no "
+              "claim here is a probability._"]
+    return "\n".join(lines)
