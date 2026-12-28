@@ -5,18 +5,23 @@ on:
     branches: [main]
   pull_request:
 
-# One run per ref on a pull request: a new push to the same PR cancels the run it
-# supersedes, which is where bursts actually happen and where the minutes go.
+# One run per pull request: a new push to the same PR cancels the run it supersedes,
+# which is where bursts actually happen and where the minutes go.
 #
-# A push to main does NOT cancel the run in flight. It queues behind it, so every
-# commit on main gets a matrix that finishes. The trade: a burst of main pushes now
-# runs each matrix in turn instead of only the last one, which costs runner minutes.
-# Do not "optimise" this back to a plain cancel-in-progress - that is what let a
-# Windows-only test failure sit undetected for four commits, because 16 of 18 runs
-# on main were cancelled before they reached the Windows jobs.
+# A push to main gets its own group, keyed by the commit, so it never cancels a run
+# that is already in flight and every commit's matrix finishes. The trade: a burst of
+# main pushes runs each matrix in turn instead of only the last one, which costs
+# runner minutes. Do not "optimise" this back to one group per ref with a plain
+# cancel-in-progress - that is what let a Windows-only test failure sit undetected for
+# four commits, because 16 of 18 runs on main were cancelled before reaching Windows.
+# A cancelled run is not a passing run.
+#
+# The group is built from strings on purpose: a boolean `cancel-in-progress` expression
+# was tried and still cancelled the main run, so the cancellation is avoided by making
+# main pushes land in different groups rather than by asking it not to cancel.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.sha }}
+  cancel-in-progress: true
 
 jobs:
   test:
