@@ -95,10 +95,13 @@ def table(headers: list[str], rows: list[list[str]], aligns: str | None = None) 
     header = "  ".join(
         style(f"{h:{aligns[i]}{widths[i]}}", "bold") for i, h in enumerate(headers)
     )
-    out.append(header)
-    out.append(style("  ".join("─" * w for w in widths), "grey"))
+    pretty = enabled()
+    rule_char = "─" if pretty else "-"
+    out.append(header.rstrip())
+    out.append(style("  ".join(rule_char * w for w in widths), "grey").rstrip())
     for row in rows:
-        out.append("  ".join(f"{cell:{aligns[i]}{widths[i]}}" for i, cell in enumerate(row)))
+        line = "  ".join(f"{cell:{aligns[i]}{widths[i]}}" for i, cell in enumerate(row))
+        out.append(line if pretty else line.rstrip())
     return "\n".join(out)
 
 
