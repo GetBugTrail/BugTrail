@@ -48,6 +48,10 @@ saves the full session to `.bugtrail/sessions/` for later (`bugtrail report`).
   not always, the change that caused the bug.
 - Frames that point into installed packages or another machine's paths resolve only
   when the repo holds the same file; when nothing resolves, the report says so.
+- Bug reports often carry no trace at all: if the issue only contains an exception
+  message, there is nothing to connect to your code. This is especially common in PHP
+  projects, where the useful trace is usually the one on your error page, not the one in
+  the ticket.
 - No runtime data: no Sentry, no tracing, no server logs unless you paste them.
 - No autofix.
 
