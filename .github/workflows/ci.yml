@@ -5,6 +5,12 @@ on:
     branches: [main]
   pull_request:
 
+# One run per ref. A push that supersedes an earlier one cancels it instead of
+# leaving it to hold a scarce macOS runner for the rest of the matrix.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     name: test (${{ matrix.os }}, py${{ matrix.python }})
@@ -13,6 +19,13 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
         python: ["3.11", "3.12", "3.13", "3.14"]
+        exclude:
+          # macOS runners are the scarce resource on this account: a four-way
+          # macOS matrix sat queued for over ten minutes and one job was
+          # cancelled mid-run. The newest interpreter stays covered on Linux
+          # and Windows; macOS keeps 3.11-3.13.
+          - os: macos-latest
+            python: "3.14"
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
