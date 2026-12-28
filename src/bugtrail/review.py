@@ -32,6 +32,7 @@ class FileRisk:
     hotspot: float = 0.0
     hotspot_fixes: int = 0
     removed_symbols: list[str] = field(default_factory=list)
+    signature_changes: list[str] = field(default_factory=list)
     references: dict[str, dict[str, list[int]]] = field(default_factory=dict)
     test_references: dict[str, int] = field(default_factory=dict)
     removed_guards: int = 0
@@ -47,6 +48,8 @@ class FileRisk:
             score += 2.5
         if any(self.references.values()):
             score += 2.0
+        if self.signature_changes:
+            score += 1.0
         if self.removed_guards:
             score += 0.5 * min(self.removed_guards, 3)
         if self.broad_excepts:
@@ -71,7 +74,16 @@ class Review:
 
     @property
     def flagged(self) -> list[FileRisk]:
-        return sorted([f for f in self.files if f.score > 0], key=lambda f: (-f.score, f.path))
+        """Files worth reading, crash sites first.
+
+        A file outside the diff that still references a removed symbol will break; the file that
+        removed it will not. So the ordering puts untouched importers ahead of changed files, and
+        the verdict line is what a skimmer reads.
+        """
+        risky = [f for f in self.files if f.score > 0]
+        crash_sites = sorted([f for f in risky if not f.changed], key=lambda f: (-f.score, f.path))
+        changed = sorted([f for f in risky if f.changed], key=lambda f: (-f.score, f.path))
+        return crash_sites + changed
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -87,6 +99,18 @@ def changed_files(repo: Path, base: str, head: str) -> list[str]:
 
 def diff_for(repo: Path, base: str, head: str, path: str) -> str:
     return _git(repo, "diff", "--unified=0", f"{base}...{head}", "--", path)
+
+
+def _still_defined(repo: Path, path: str, symbol: str) -> bool:
+    """True when the symbol is still defined in the file at HEAD, so the diff changed it."""
+    try:
+        text = (repo / path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    pattern = re.compile(
+        rf"^\s*(?:async\s+)?(?:def|function|class)\s+{re.escape(symbol)}\b", re.MULTILINE
+    )
+    return bool(pattern.search(text))
 
 
 def _references(repo: Path, symbol: str, defining_file: str) -> tuple[dict[str, list[int]], int]:
@@ -175,7 +199,13 @@ def review(repo: Path, base: str, head: str, *, coverage_file: Path | None = Non
                 symbol = match.group(1)
                 if symbol not in risk.removed_symbols:
                     risk.removed_symbols.append(symbol)
-        for symbol in risk.removed_symbols:
+        for symbol in list(risk.removed_symbols):
+            if _still_defined(repo, path, symbol):
+                # A type annotation, a default argument or a renamed parameter is a change, not a
+                # deletion, and calling it a removal is the false positive that costs trust.
+                risk.removed_symbols.remove(symbol)
+                risk.signature_changes.append(symbol)
+                continue
             files, test_refs = _references(repo, symbol, path)
             if files:
                 risk.references[symbol] = files
@@ -194,12 +224,15 @@ def review(repo: Path, base: str, head: str, *, coverage_file: Path | None = Non
             others = len(files) - 1
             suffix = f" (+{others} other file{'s' if others != 1 else ''})" if others else ""
             risk.reasons.append(f"removes {symbol}; still referenced in {where}{suffix}")
+        for symbol in risk.signature_changes:
+            risk.reasons.append(f"changes the signature of {symbol}; it is still defined here")
         for symbol, count in risk.test_references.items():
             risk.reasons.append(f"removes {symbol}; {count} reference(s) left in tests only")
         if risk.removed_guards:
             risk.reasons.append(f"removes {risk.removed_guards} guard or error-handling line(s)")
         if risk.broad_excepts:
             risk.reasons.append(f"adds {risk.broad_excepts} broad except clause(s)")
+        risk.reasons = list(dict.fromkeys(risk.reasons))
         result.files.append(risk)
 
     # A file that still imports something this diff removes is where the crash will be, so it
@@ -257,7 +290,12 @@ def render_markdown(r: Review) -> str:
     lines = ["## BugTrail risk review", ""]
     if flagged:
         names = ", ".join(f"`{f.path}`" for f in flagged[:3])
-        lines += [f"**Read closely: {names}.**", ""]
+        breaks = [f for f in flagged[:3] if not f.changed]
+        lead = "**Read closely: " + names + ".**"
+        if breaks:
+            lead = ("**Read closely: " + names + ".** `" + breaks[0].path
+                    + "` is not part of this diff and imports something it removes.")
+        lines += [lead, ""]
     else:
         lines += ["**Nothing in this diff tripped a signal.** That is not a clean bill of health; it "
                   "means the computed checks below found nothing to say.", ""]

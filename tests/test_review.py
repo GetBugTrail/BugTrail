@@ -105,3 +105,51 @@ def test_the_verdict_names_the_file_that_will_crash(tmp_path: Path) -> None:
     assert flagged[0].path == "app.py", "the importer that will crash must lead the verdict"
     assert flagged[0].changed is False, "it is not part of the diff, and the output says so"
     assert any("which this diff removes" in reason for reason in flagged[0].reasons)
+
+
+def _sig_repo(tmp_path: Path) -> tuple[Path, str]:
+    repo = tmp_path / "sig"
+    (repo / "app").mkdir(parents=True)
+    (repo / "tests").mkdir()
+    (repo / "app" / "discounts.py").write_text("def discount_for(user):\n    return 0.0\n")
+    (repo / "app" / "cart.py").write_text(
+        "from app.discounts import discount_for\n\n\ndef total(items, user):\n"
+        "    return sum(i['price'] for i in items) * (1 - discount_for(user))\n"
+    )
+    (repo / "tests" / "test_cart.py").write_text("from app.cart import total\n")
+    for args in (("init",), ("config", "user.email", "t@e.com"), ("config", "user.name", "t")):
+        subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
+    subprocess.run(["git", "-C", str(repo), "commit", "-qm", "add discount"], check=True)
+    base = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"],
+                          check=True, capture_output=True, text=True).stdout.strip()
+    (repo / "app" / "discounts.py").write_text(
+        "def discount_for(user: dict) -> float:\n    return 0.0\n"
+    )
+    subprocess.run(["git", "-C", str(repo), "commit", "-aqm", "annotate discount_for"], check=True)
+    return repo, base
+
+
+def test_a_signature_change_is_not_a_removal(tmp_path: Path) -> None:
+    repo, base = _sig_repo(tmp_path)
+    result = review(repo, base, "HEAD")
+    discounts = next(f for f in result.files if f.path == "app/discounts.py")
+    text = " ".join(discounts.reasons)
+    assert "changes the signature of discount_for" in text
+    assert "removes" not in text, "an annotation is a change, not a deletion"
+    assert not discounts.references, "nothing is missing, so nothing is still referenced"
+
+
+def test_reasons_are_deduplicated(tmp_path: Path) -> None:
+    repo, base = _repo(tmp_path)
+    result = review(repo, base, "HEAD")
+    for risk in result.files:
+        assert len(risk.reasons) == len(set(risk.reasons)), f"duplicate reason in {risk.path}"
+
+
+def test_the_verdict_line_names_the_crash_site(tmp_path: Path) -> None:
+    repo, base = _repo(tmp_path)
+    text = render_markdown(review(repo, base, "HEAD"))
+    lead = text.splitlines()[2]
+    assert "app.py" in lead, "the importer that will break belongs in the verdict line"
+    assert "not part of this diff" in lead
