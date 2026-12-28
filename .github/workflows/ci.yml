@@ -19,6 +19,15 @@ on:
 # The group is built from strings on purpose: a boolean `cancel-in-progress` expression
 # was tried and still cancelled the main run, so the cancellation is avoided by making
 # main pushes land in different groups rather than by asking it not to cancel.
+#
+# A macOS job can also come back "cancelled" without ever running: the job sits in the
+# queue unallocated, then ends with no failed step and no logs. That is the runner pool
+# on this account, not a code failure - it hit macos-latest py3.12 twice on the same
+# commit on 2026-12-28, including on a re-run. Before treating a red run as red, open
+# the cancelled job and check for a failed step. If there is none, re-run once; if it
+# cancels again, record "12 of 13 green, one macOS job cancelled by runner queue" and
+# move on. The Windows 3.14 and macOS 3.14 exclusions below are the same story: macOS
+# runners here are scarce and the newest interpreter stays covered on Linux and Windows.
 concurrency:
   group: ci-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.sha }}
   cancel-in-progress: true
