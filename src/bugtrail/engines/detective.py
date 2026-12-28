@@ -152,7 +152,7 @@ class DetectiveEngine:
                     score=round(entry["score"], 3),
                     confidence=confidence,
                     basis=basis,
-                    reasons=entry["reasons"],
+                    reasons=list(dict.fromkeys(entry["reasons"])),
                     next_steps=next_steps,
                 )
             )

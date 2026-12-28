@@ -43,3 +43,28 @@ def test_cost_block_appears_when_money_was_spent():
     ledger.record(CostRow(task="ai note", provider="openai", model="gpt-x", cost_usd=0.002))
     report = render_report(make_session(costs=ledger))
     assert "AI COST" in report
+
+
+def test_the_same_reason_is_not_printed_for_several_hypotheses():
+    from bugtrail.engines.detective import Hypothesis
+
+    shared = "the error names a symbol this commit changed; no frame of the trace is in the repo"
+    session = make_session()
+    session.hypotheses = [
+        Hypothesis(
+            commit_sha=f"{i:040x}",
+            commit_message=f"commit {i}",
+            files=[f"app/f{i}.py"],
+            score=1.0,
+            confidence=0.3,
+            basis=shared,
+            reasons=[shared, f"reason unique to {i}"],
+            next_steps=[],
+        )
+        for i in range(3)
+    ]
+    report = render_report(session)
+    evidence_lines = [
+        line for line in report.splitlines() if line[:1].isdigit() and line.endswith(shared)
+    ]
+    assert len(evidence_lines) == 1

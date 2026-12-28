@@ -42,9 +42,11 @@ LOG_PATTERNS: list[re.Pattern] = [
 ]
 
 # HTTP request line carried in error text, e.g. "POST /api/orders HTTP/1.1".
+# A request line, not a verb in prose. HTTP methods are written in capitals and
+# the target starts with a slash; without both rules a traceback mentioning a
+# function called "post" produced "Request: POST total" out of nowhere.
 REQUEST_PATTERN = re.compile(
-    r"\b(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+([^\s\"']+)(?:\s+HTTP/\d)?",
-    re.IGNORECASE,
+    r"(?<![A-Za-z])(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+(/[^\s\"']*)"
 )
 
 TIMESTAMP_PATTERN = re.compile(r"(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)")
@@ -60,6 +62,16 @@ MISSING_SYMBOL_PATTERNS: list[re.Pattern] = [
 ]
 
 RECENT_COMMIT_WINDOW = 20
+
+# Source files only: the identifier fallback must never blame a README or a
+# TOML file for a code bug, however well the word matches.
+SOURCE_EXTENSIONS = frozenset(
+    {
+        ".py", ".pyi", ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".php",
+        ".go", ".rb", ".java", ".kt", ".rs", ".c", ".h", ".cc", ".cpp", ".cs",
+        ".swift", ".scala", ".ex", ".exs",
+    }
+)
 
 # A commit that touched hundreds of files (a branch merge, a giant feature
 # commit) must not win the ranking by volume alone, so only the first handful
@@ -217,6 +229,22 @@ def extract_log_lines(error_text: str) -> list[dict]:
 def extract_missing_symbol(error_text: str) -> str | None:
     """The symbol the error says is missing/not a function, or None."""
     for pattern in MISSING_SYMBOL_PATTERNS:
+        match = pattern.search(error_text)
+        if match:
+            return match.group(1)
+    return None
+
+
+ERROR_SUBJECT_PATTERNS: list[re.Pattern] = [
+    re.compile(r"([A-Za-z_]\w*)\(\) (?:got|takes|missing|unexpected)", re.IGNORECASE),
+    re.compile(r"name ['\"]([\w]+)['\"] is not defined", re.IGNORECASE),
+    re.compile(r"object has no attribute ['\"]([\w]+)['\"]", re.IGNORECASE),
+]
+
+
+def extract_error_subject(error_text: str) -> str | None:
+    """The function or name the error is about, if it names one."""
+    for pattern in ERROR_SUBJECT_PATTERNS:
         match = pattern.search(error_text)
         if match:
             return match.group(1)
@@ -585,16 +613,29 @@ class EvidenceEngine:
         if commits is None:
             return
         recent = {info["sha"]: info for info in self.git.recent_commits(30)}
-        for sha in commits(symbol, 30)[:5]:
+        # The function the error is about beats the keyword it complains about:
+        # "cart_total() got an unexpected keyword argument 'code'" should follow
+        # cart_total, not every commit that ever wrote the word "code".
+        subject = extract_error_subject(error_text)
+        shas = commits(subject, 30)[:5] if subject else []
+        if not shas:
+            shas = commits(symbol, 30)[:5]
+        for sha in shas:
             info = recent.get(sha)
             if info is None:
                 continue
             commit = graph.ensure_commit(
                 sha, info["message"], author=info["author"], date=info["date"]
             )
-            for index, rel in enumerate(self.git.changed_files(sha)):
+            files = getattr(self.git, "files_in_commit", None) or self.git.changed_files
+            for index, rel in enumerate(files(sha)):
                 if index >= MAX_FILES_SCORED_PER_COMMIT:
                     break
+                if Path(rel).suffix.lower() not in SOURCE_EXTENSIONS or self._is_empty_file(sha, rel):
+                    # A common word like "code" matches a commit that added a
+                    # markdown file or a config. A Python bug is not caused by
+                    # a docs commit, so only source files can carry this lead.
+                    continue
                 node = graph.file_node(rel)
                 node.data["identifier_fallback"] = symbol
                 # The detective only ranks files that carry a frame; this lead
@@ -606,6 +647,13 @@ class EvidenceEngine:
                 graph.link(node.id, REL_FILE_MODIFIED_BY, commit.id)
                 strength = node.data.setdefault("commit_strength", {})
                 strength[sha] = max(strength.get(sha, 0.0), 0.3)
+
+    def _is_empty_file(self, sha: str, rel: str) -> bool:
+        """True when the file has no content at that commit (package markers)."""
+        show = getattr(self.git, "file_at_commit", None)
+        if show is None:
+            return False
+        return not (show(sha, rel) or "").strip()
 
     def _any_resolved_frame(self, graph: EvidenceGraph) -> bool:
         """True when at least one stack frame maps onto a real repo file."""

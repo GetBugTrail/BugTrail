@@ -76,11 +76,20 @@ def render_report(session: InvestigationSession) -> str:
     lines.append("EVIDENCE")
     lines.append(THIN)
     number = 1
+    seen: set[str] = set()
     for evidence in _evidence_list(session):
+        if evidence in seen:
+            continue
+        seen.add(evidence)
         lines.append(f"{number}. {evidence}")
         number += 1
     for hypothesis in session.hypotheses[:3]:
         for reason in hypothesis.reasons[:MAX_REASONS_PER_HYPOTHESIS]:
+            # The same reason can support several hypotheses ("no frame of the
+            # trace is in the repo"); printing it three times reads like a bug.
+            if reason in seen:
+                continue
+            seen.add(reason)
             lines.append(f"{number}. {reason}")
             number += 1
         remaining = len(hypothesis.reasons) - MAX_REASONS_PER_HYPOTHESIS

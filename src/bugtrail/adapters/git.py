@@ -109,6 +109,23 @@ class GitAdapter:
             out = ""
         return [line for line in out.splitlines() if line]
 
+    def files_in_commit(self, sha: str) -> list[str]:
+        """Files the commit touched, and for a root commit the files it created.
+
+        Only the identifier fallback uses this. The general ranking must keep
+        using `changed_files`: a root commit "touches" the whole repository, and
+        letting that count as evidence makes the initial commit the top suspect
+        on every investigation.
+        """
+        files = self.changed_files(sha)
+        if files:
+            return files
+        try:
+            out = self._git("show", "--name-only", "--format=", sha)
+        except RuntimeError:
+            return []
+        return [line for line in out.splitlines() if line]
+
     def commits_touching(self, token: str, depth: int = 30) -> list[str]:
         """Commits whose diff added or removed `token` (git log -S).
 
@@ -120,6 +137,13 @@ class GitAdapter:
         except RuntimeError:
             return []
         return [line.strip() for line in out.splitlines() if line.strip()]
+
+    def file_at_commit(self, sha: str, path: str) -> str:
+        """The file's content at that commit, or an empty string."""
+        try:
+            return self._git("show", f"{sha}:{path}")
+        except RuntimeError:
+            return ""
 
     def diff_stat(self, sha: str) -> str:
         try:
