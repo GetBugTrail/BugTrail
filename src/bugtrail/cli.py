@@ -14,6 +14,8 @@ from bugtrail.engines.hotspots import rank_hotspots, render as render_hotspots
 from bugtrail.investigation.pipeline import run_investigation
 from bugtrail.investigation.report import render_cost_summary, render_report
 from bugtrail.storage import Storage
+from bugtrail.study import render as render_study
+from bugtrail.study import run_study
 
 
 def _enable_utf8() -> None:
@@ -188,6 +190,40 @@ def history(limit: int = typer.Option(20, "--limit", help="How many sessions to 
         confidence = f"  {item['top_confidence'] * 100:.0f}%" if item["top_confidence"] else ""
         print(f"{item['created_at']}  {exc:<28} {top[:60]}{confidence}")
         print(f"      {item['id']}  {item['repo_root']}")
+
+
+@app.command()
+def study(
+    corpus: Path = typer.Option(Path("docs/study/corpus-accuracy.json"), "--corpus", help="Corpus file to replay."),
+    cache: Path = typer.Option(Path.home() / ".bugtrail" / "corpus", "--cache", help="Where cloned repositories live."),
+    case: list[str] = typer.Option(None, "--case", help="Only run these case ids (repeatable)."),
+    as_json: bool = typer.Option(False, "--json", help="Machine-readable output."),
+    min_file3: float | None = typer.Option(None, "--min-file3", help="Fail if file@3 drops below this rate."),
+    min_hit3: float | None = typer.Option(None, "--min-hit3", help="Fail if hit@3 drops below this rate."),
+) -> None:
+    """Replay a corpus of known bugs and report the measured hit rates."""
+    if not Path(corpus).exists():
+        print(f"Error: no corpus at {corpus}", file=sys.stderr)
+        raise typer.Exit(1)
+    summary = run_study(Path(corpus), Path(cache), case or None)
+    if as_json:
+        import json
+
+        print(json.dumps(summary, indent=2))
+    else:
+        print(render_study(summary))
+    failed = False
+    if min_file3 is not None and summary["file@3"] < min_file3:
+        print(f"Error: file@3 {summary['file@3']:.2f} is below the published {min_file3:.2f}", file=sys.stderr)
+        failed = True
+    if min_hit3 is not None and summary["hit@3"] < min_hit3:
+        print(f"Error: hit@3 {summary['hit@3']:.2f} is below the published {min_hit3:.2f}", file=sys.stderr)
+        failed = True
+    if summary["errors"]:
+        print(f"Error: {len(summary['errors'])} case(s) could not run", file=sys.stderr)
+        failed = True
+    if failed:
+        raise typer.Exit(1)
 
 
 @app.command()

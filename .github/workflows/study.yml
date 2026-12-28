@@ -1,0 +1,39 @@
+name: Study guard
+
+# Guards the published accuracy numbers. Runs on main and nightly rather than on every pull
+# request, because it clones two large repositories and replays real bug reports.
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+jobs:
+  accuracy:
+    name: accuracy study (file@3 >= 0.60, hit@3 >= 0.15)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install -e ".[dev]"
+      - name: Replay the accuracy corpus
+        run: |
+          bugtrail study \
+            --corpus docs/study/corpus-accuracy.json \
+            --cache "$RUNNER_TEMP/corpus" \
+            --min-file3 0.60 \
+            --min-hit3 0.15
+      - name: Upload the machine-readable result
+        if: always()
+        run: |
+          bugtrail study --corpus docs/study/corpus-accuracy.json \
+            --cache "$RUNNER_TEMP/corpus" --json > study-result.json || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: study-result
+          path: study-result.json
