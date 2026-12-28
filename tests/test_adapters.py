@@ -35,6 +35,8 @@ def test_python_parse():
     assert frames[0]["file"].endswith("order_service.py")
     assert frames[0]["line"] == 24
     assert frames[0]["fn"] == "create_order"
+    # the failing source line travels with the frame so the report can show it
+    assert frames[0]["context"]
 
 
 def test_javascript_parse():

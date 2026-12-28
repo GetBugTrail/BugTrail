@@ -25,6 +25,9 @@ def render_report(session: InvestigationSession) -> str:
         lines.append("")
         lines.append(f"✖ {exc.get('name', 'UnknownError')}")
         lines.append(f"  {exc.get('message', '')}")
+        failing = _failing_line(exc)
+        if failing:
+            lines.append(f"  {failing}")
 
     if session.hypotheses:
         top = session.hypotheses[0]
@@ -126,15 +129,34 @@ def render_report(session: InvestigationSession) -> str:
         lines.append("AI NOTES")
         lines.append("  " + summary)
 
-    lines.append("")
-    lines.append("AI COST")
-    lines.append(THIN)
-    max_width = max((len(row.description) for row in session.costs.rows), default=20)
-    for row in session.costs.rows:
-        lines.append(f"{row.description:<{max_width}}")
-    lines.append("-" * max_width)
-    lines.append(f"{format_cost(session.costs.total):>8}  Total")
+    if session.costs.total > 0:
+        lines.append("")
+        lines.append("AI COST")
+        lines.append(THIN)
+        max_width = max((len(row.description) for row in session.costs.rows), default=20)
+        for row in session.costs.rows:
+            lines.append(f"{row.description:<{max_width}}")
+        lines.append("-" * max_width)
+        lines.append(f"{format_cost(session.costs.total):>8}  Total")
     return "\n".join(lines)
+
+
+def _failing_line(exception: dict[str, Any]) -> str | None:
+    """The source line from the trace that raised, innermost first.
+
+    A report that names the exception but not the line that raised it makes the
+    reader open the file to find out what actually failed.
+    """
+    frames = exception.get("frames") or []
+    if not frames:
+        return None
+    ordered = frames if exception.get("frames_innermost_first") else list(reversed(frames))
+    for frame in ordered:
+        context = (frame.get("context") or "").strip()
+        if context:
+            location = f"{frame.get('file')}:{frame.get('line')}"
+            return f"{location}  {context}"
+    return None
 
 
 def render_cost_summary(summary: dict[str, Any]) -> str:

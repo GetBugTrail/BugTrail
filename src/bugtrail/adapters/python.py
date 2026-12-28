@@ -23,16 +23,27 @@ class PythonAdapter(LanguageAdapter):
     def parse_stacktrace(cls, text: str) -> ErrorParse | None:
         lines = text.splitlines()
         frames: list[Frame] = []
-        for line in lines:
+        for index, line in enumerate(lines):
             match = FRAME_RE.search(line)
-            if match:
-                frames.append(
-                    Frame(
-                        file=Path(match.group("file")),
-                        line=int(match.group("line")),
-                        fn=match.group("fn"),
-                    )
+            if not match:
+                continue
+            # Python prints the failing source line, indented, right after the
+            # File line. Keep it: a report that says "KeyError: 'quantity'"
+            # without the line that raised it makes the reader go and look.
+            context = None
+            if index + 1 < len(lines):
+                following = lines[index + 1]
+                stripped = following.strip()
+                if following[:1].isspace() and stripped and not stripped.startswith("^"):
+                    context = stripped
+            frames.append(
+                Frame(
+                    file=Path(match.group("file")),
+                    line=int(match.group("line")),
+                    fn=match.group("fn"),
+                    context=context,
                 )
+            )
         error = None
         for line in reversed(lines):
             match = ERROR_RE.search(line)
