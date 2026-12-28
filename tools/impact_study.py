@@ -21,11 +21,23 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from bugtrail.engines.impact import impacted_tests, is_source, is_test_path  # noqa: E402
+from bugtrail.engines.impact import SOURCE_EXT, impacted_tests, is_source, is_test_path  # noqa: E402
 
 
 def git(repo: Path, *args: str) -> str:
     return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True).stdout
+
+
+def count_test_files(repo: Path) -> int:
+    """How many test files the tree holds, counted once with the engine's own classifier."""
+    return sum(
+        1
+        for path in repo.rglob("*")
+        if path.is_file()
+        and path.suffix in SOURCE_EXT
+        and ".git" not in path.parts
+        and is_test_path(str(path.relative_to(repo)).replace("\\", "/"))
+    )
 
 
 def provenance(repo: Path, limit: int) -> dict:
@@ -72,7 +84,8 @@ def study(repo: Path, limit: int = 120) -> dict:
         "recall_any": round(sum(1 for r in rows if r["any"]) / n, 3) if n else 0.0,
         "recall_all": round(sum(1 for r in rows if r["all"]) / n, 3) if n else 0.0,
         "empty_selection": sum(1 for r in rows if r["empty"]),
-        "test_files_in_tree": max((r["suite"] for r in rows), default=0),
+        "test_files_in_tree": count_test_files(repo),
+        "largest_suite_seen": max((r["suite"] for r in rows), default=0),
         "mean_suite_fraction": round(sum(r["fraction"] for r in rows) / n, 3) if n else 0.0,
         "max_suite_fraction": max((r["fraction"] for r in rows), default=0.0),
         "misses": [r for r in rows if not r["any"]][:10],
