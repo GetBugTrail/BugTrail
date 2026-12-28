@@ -27,7 +27,7 @@ below with the reason.
 | trace had at least one frame from the repo | 13 | 3 (23%) | 5 (38%) | 5 (38%) | 9 (69%) |
 | trace had no frame from the repo | 10 | 0 | 0 | 0 | 0 |
 
-^1 Accuracy, not silence. After the no-frame fallback, 2 of these 10 return a labelled weak
+Accuracy, not silence: after the no-frame fallback, 2 of these 10 return a labelled weak
 lead instead of nothing, and neither is the bug-introducing commit. See Provenance.
 
 Per repository: scikit-learn 18 cases (hit@3 4, file@3 6); pandas 5 cases (hit@3 1,
