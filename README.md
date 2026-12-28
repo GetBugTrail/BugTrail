@@ -1,28 +1,43 @@
 # BugTrail
 
-Find the likely root cause of a bug by connecting the runtime error with real evidence:
-your code, Git history, diffs, logs, dependencies, and database errors.
+**Paste a stack trace, get the commits that probably caused it, with the evidence.**
 
-Deterministic first, AI second — the evidence graph is built from facts, then ranked
-deterministically. An optional AI step reasons over that graph at the end (and only that
-graph: no API key is ever stored, and by default only stack frames and small snippets
-leave your machine).
+Git blame tells you who last touched the line. BugTrail tells you which change broke it:
+it builds an evidence graph from the trace and your git history, ranks the suspects by
+rules, and shows the reason behind every score.
 
-## Quickstart
+Free, local, no account. The AI step is optional and never decides the ranking.
+
+[![CI](https://github.com/GetBugTrail/BugTrail/actions/workflows/ci.yml/badge.svg)](https://github.com/GetBugTrail/BugTrail/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/getbugtrail.svg)](https://pypi.org/project/getbugtrail/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+**How well it works, measured.** When your traceback contains a frame from your own code,
+BugTrail names the file to look at in the top three about seven times out of ten, and the
+exact commit about four times out of ten. When your traceback contains no frame from your
+project, it says so instead of guessing. Twenty-three real bug reports, two repositories,
+misses included: [docs/accuracy.md](docs/accuracy.md).
+
+## Try it in ten seconds
 
 ```bash
-# 1. Install (no account needed). PyPI still carries 0.1.2; this gets 0.2.0.
 pip install "bugtrail @ git+https://github.com/GetBugTrail/BugTrail.git"
-# once 0.2.0 is on PyPI this becomes:  pip install getbugtrail
+bugtrail demo
+```
 
-# 2. Point BugTrail at your repo
+`bugtrail demo` builds a four-commit repository, plants a real bug, and runs the real
+investigation on it. The newest commit only edits the README; the culprit is older.
+
+## Use it on your project
+
+```bash
 cd your-project
 bugtrail init
-
-# 3. Investigate a bug — paste a stack trace
-bugtrail investigate --error trace.txt
-# or:  cat trace.txt | bugtrail investigate
+bugtrail investigate --error trace.txt      # or:  pbpaste | bugtrail investigate
 ```
+
+PyPI still carries 0.1.2; the install line above pulls the current version from git. It
+becomes `pip install getbugtrail` the moment 0.2.0 is on PyPI.
 
 The report shows the ranked root causes, every piece of evidence behind each one, and
 saves the full session to `.bugtrail/sessions/` for later (`bugtrail report`).
