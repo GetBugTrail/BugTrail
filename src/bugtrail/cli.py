@@ -10,6 +10,7 @@ import typer
 from bugtrail import __version__
 from bugtrail.adapters.git import GitAdapter
 from bugtrail.config import load_config, write_default_config
+from bugtrail.credentials import PROVIDERS, clear_key, credentials_path, mask, resolve_key, set_key
 from bugtrail.demo import run_demo
 from bugtrail.engines.hotspots import rank_hotspots
 from bugtrail.engines.hotspots import render as render_hotspots
@@ -196,6 +197,51 @@ def history(limit: int = typer.Option(20, "--limit", help="How many sessions to 
         confidence = f"  {item['top_confidence'] * 100:.0f}%" if item["top_confidence"] else ""
         print(f"{item['created_at']}  {exc:<28} {top[:60]}{confidence}")
         print(f"      {item['id']}  {item['repo_root']}")
+
+
+config_app = typer.Typer(help="Manage the optional AI key on this machine.", add_completion=False)
+app.add_typer(config_app, name="config")
+
+
+@config_app.command("set-key")
+def config_set_key(
+    provider: str = typer.Option(..., "--provider", help="groq, gemini or openrouter."),
+) -> None:
+    """Store an API key for the optional AI step. It never enters the repository."""
+    import getpass
+
+    if provider not in PROVIDERS:
+        print(f"Error: unknown provider {provider!r}. Choose groq, gemini or openrouter.", file=sys.stderr)
+        raise typer.Exit(1)
+    key = getpass.getpass(f"{provider} API key (input hidden): ").strip()
+    if not key:
+        print("Error: no key entered, nothing saved.", file=sys.stderr)
+        raise typer.Exit(1)
+    path = set_key(provider, key)
+    print(f"Saved {provider} key to {path} (mode 600, outside the repository).")
+    print(f"Point BugTrail at it with: bugtrail init --base-url {PROVIDERS[provider]['base_url']} "
+          f"--model {PROVIDERS[provider]['model']}")
+
+
+@config_app.command("show")
+def config_show() -> None:
+    """Show which providers have a key on this machine, masked."""
+    for name, info in PROVIDERS.items():
+        key, source = resolve_key(info["env"], name)
+        print(f"{name:<11} {mask(key):<16} {source}")
+    generic, generic_source = resolve_key()
+    print(f"\nany provider  {mask(generic):<16} {generic_source}")
+    print("\nThe key is read only when the AI step runs. With no key, every deterministic "
+          "command still works and the report says the AI summary was skipped.")
+
+
+@config_app.command("clear-key")
+def config_clear_key(provider: str = typer.Option(..., "--provider")) -> None:
+    """Remove a stored key."""
+    if clear_key(provider):
+        print(f"Removed the {provider} key from {credentials_path()}.")
+    else:
+        print(f"No stored {provider} key to remove.", file=sys.stderr)
 
 
 @app.command()

@@ -28,6 +28,13 @@ bugtrail demo
 `bugtrail demo` builds a four-commit repository, plants a real bug, and runs the real
 investigation on it. The newest commit only edits the README; the culprit is older.
 
+## Optional AI, your own key
+
+The ranking never uses a model. If you want a plain-English summary on top, bring a key for Groq,
+Gemini or OpenRouter and it stays on your machine: environment variable or a `600` file outside the
+repository, never in the config, a session or a report. With no key, every command still works and
+the report says the summary was skipped: [docs/byok.md](docs/byok.md).
+
 ## Risk signals on a pull request
 
 ```bash

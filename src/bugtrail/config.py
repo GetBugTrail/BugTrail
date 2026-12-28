@@ -47,10 +47,14 @@ class BugTrailConfig(BaseModel):
         return self.privacy.scope != "local"
 
     def api_key(self) -> str | None:
-        import os
+        """The key for the AI step: environment first, then the local credentials file.
 
-        value = os.environ.get(self.ai.api_key_env)
-        return value or None
+        Nothing here is written into the repository config or into a session.
+        """
+        from bugtrail.credentials import resolve_key
+
+        value, _source = resolve_key(self.ai.api_key_env, self.ai.provider)
+        return value
 
 
 def default_config() -> BugTrailConfig:
