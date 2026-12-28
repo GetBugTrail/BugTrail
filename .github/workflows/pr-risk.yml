@@ -43,7 +43,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install BugTrail
-        run: pip install -q "bugtrail @ git+https://github.com/GetBugTrail/BugTrail@${{ inputs.ref || 'main' }}"
+        run: pip install -q "getbugtrail @ git+https://github.com/GetBugTrail/BugTrail@${{ inputs.ref || 'main' }}"
 
       - name: Compute the risk review
         env:

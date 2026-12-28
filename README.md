@@ -21,7 +21,7 @@ misses included: [docs/accuracy.md](docs/accuracy.md).
 ## Try it in ten seconds
 
 ```bash
-pip install "bugtrail @ git+https://github.com/GetBugTrail/BugTrail.git"
+pip install "getbugtrail @ git+https://github.com/GetBugTrail/BugTrail.git"
 bugtrail demo
 ```
 
