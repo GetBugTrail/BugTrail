@@ -93,12 +93,19 @@ def score_case(case: dict, repo: Path) -> CaseResult:
     return result
 
 
-def run_study(corpus_path: Path, cache: Path, case_ids: list[str] | None = None) -> dict:
+def run_study(
+    corpus_path: Path,
+    cache: Path,
+    case_ids: list[str] | None = None,
+    slice_name: str | None = None,
+) -> dict:
     corpus = load_corpus(corpus_path)
     cases = [c for c in corpus["cases"] if "excluded" not in c]
     if case_ids:
         wanted = set(case_ids)
         cases = [c for c in cases if c["id"] in wanted]
+    if slice_name:
+        cases = [c for c in cases if c.get("slice") == slice_name]
     results: list[CaseResult] = []
     for case in cases:
         try:
@@ -108,7 +115,10 @@ def run_study(corpus_path: Path, cache: Path, case_ids: list[str] | None = None)
             results.append(failed)
             continue
         results.append(score_case(case, repo))
-    return summarise(corpus.get("name", "study"), results)
+    name = corpus.get("name", "study")
+    if slice_name:
+        name = f"{name} ({slice_name})"
+    return summarise(name, results)
 
 
 def summarise(name: str, results: list[CaseResult]) -> dict:

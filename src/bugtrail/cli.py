@@ -198,6 +198,9 @@ def study(
     corpus: Path = typer.Option(Path("docs/study/corpus-accuracy.json"), "--corpus", help="Corpus file to replay."),
     cache: Path = typer.Option(Path.home() / ".bugtrail" / "corpus", "--cache", help="Where cloned repositories live."),
     case: list[str] = typer.Option(None, "--case", help="Only run these case ids (repeatable)."),
+    slice_name: str | None = typer.Option(
+        None, "--slice", help="Only run cases from this slice, e.g. frame-in-repo."
+    ),
     as_json: bool = typer.Option(False, "--json", help="Machine-readable output."),
     min_file3: float | None = typer.Option(None, "--min-file3", help="Fail if file@3 drops below this rate."),
     min_hit3: float | None = typer.Option(None, "--min-hit3", help="Fail if hit@3 drops below this rate."),
@@ -206,7 +209,7 @@ def study(
     if not Path(corpus).exists():
         print(f"Error: no corpus at {corpus}", file=sys.stderr)
         raise typer.Exit(1)
-    summary = run_study(Path(corpus), Path(cache), case or None)
+    summary = run_study(Path(corpus), Path(cache), case or None, slice_name)
     if as_json:
         import json
 

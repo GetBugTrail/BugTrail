@@ -11,7 +11,7 @@ on:
 
 jobs:
   accuracy:
-    name: accuracy study (file@3 >= 0.30, hit@3 >= 0.04)
+    name: accuracy study (frame slice: file@3 >= 0.69, hit@3 >= 0.30)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -20,18 +20,20 @@ jobs:
           python-version: "3.12"
       - name: Install
         run: pip install -e ".[dev]"
-      # Floors sit two cases below the measured values (file@3 8/22 = 0.36, hit@3 2/22 = 0.09)
-      # so that a corpus this small does not fail the build on one case flipping upstream,
-      # while a real regression - a whole slice losing its file or its commit - still trips it.
-      # Raise them only together with a re-measured corpus.
-      - name: Replay the accuracy corpus
+      # The published sentence is about traces that contain a frame from the repository, so the
+      # guard gates that slice rather than the all-case rate. Floors sit one case below the
+      # measured values (file@3 10/13 = 0.77, hit@3 5/13 = 0.38; with 13 cases one case is 7.7
+      # points) so a single case flipping upstream does not fail the build while a real
+      # regression still trips it. Raise the floors only together with a re-measured corpus.
+      - name: Replay the accuracy corpus (frame slice)
         run: |
           bugtrail study \
             --corpus docs/study/corpus-accuracy.json \
+            --slice frame-in-repo \
             --cache "$RUNNER_TEMP/corpus" \
-            --min-file3 0.30 \
-            --min-hit3 0.04
-      - name: Upload the machine-readable result
+            --min-file3 0.69 \
+            --min-hit3 0.30
+      - name: Record the whole corpus
         if: always()
         run: |
           bugtrail study --corpus docs/study/corpus-accuracy.json \

@@ -95,3 +95,15 @@ def test_threshold_flags_fail_the_command(tmp_path: Path) -> None:
     bad = runner.invoke(app, ["study", "--corpus", str(corpus), "--cache", str(tmp_path / "c2"),
                               "--min-hit3", "0.99"])
     assert bad.exit_code == 1, "a floor above the measured rate must fail the command"
+
+
+def test_slice_filter_selects_only_that_slice(tmp_path: Path) -> None:
+    corpus = _corpus(tmp_path, ["0" * 40])
+    data = json.loads(corpus.read_text())
+    data["cases"][0]["slice"] = "frame-in-repo"
+    corpus.write_text(json.dumps(data))
+    only = run_study(corpus, tmp_path / "cache", slice_name="frame-in-repo")
+    assert only["cases"] == 1
+    none = run_study(corpus, tmp_path / "cache", slice_name="no-frame-in-repo")
+    assert none["cases"] == 0
+    assert none["hit@3"] == 0.0

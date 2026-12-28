@@ -71,3 +71,76 @@ def test_merge_commit_is_heavily_penalized():
     assert any("merge commit" in reason for reason in merge.reasons)
 
     assert hypotheses[0].commit_sha != "fff999"
+
+
+class _FakeGit:
+    """Just enough git for the call-path signal: a diff per commit."""
+
+    available = True
+
+    def __init__(self, diffs: dict[str, str]) -> None:
+        self._diffs = diffs
+
+    def diff_text(self, sha: str) -> str:
+        return self._diffs.get(sha, "")
+
+
+def _graph_with_blame_and_symbol() -> EvidenceGraph:
+    """A blamed commit and a commit that edits the function the trace names."""
+    graph = EvidenceGraph()
+    exc = Evidence.exception(
+        "TypeError",
+        "unsupported operand type(s) for +: 'NoneType' and 'int'",
+        [Frame(file=Path("app/cart.py"), line=12, fn="cart_total")],
+    )
+    graph.add_exception_with_frames(exc)
+
+    blamed = graph.add_commit("blame001", "Refactor cart module layout")
+    node = graph.file_node("app/cart.py")
+    node.data.setdefault("commit_strength", {})["blame001"] = 1.0
+    graph.link(node.id, REL_FILE_MODIFIED_BY, blamed.id)
+
+    symbol = graph.add_commit("symbol01", "Change how cart_total handles a missing price")
+    other = graph.file_node("app/cart.py")
+    other.data.setdefault("commit_strength", {})["symbol01"] = 0.4
+    graph.link(other.id, REL_FILE_MODIFIED_BY, symbol.id)
+    return graph
+
+
+def test_commit_that_edits_the_traces_function_outranks_blame():
+    graph = _graph_with_blame_and_symbol()
+    git = _FakeGit({
+        "blame001": "-import os\n+import os  # tidy\n",
+        "symbol01": "-    return price + fee\n+    return cart_total(price) + fee\n",
+    })
+    hypotheses = DetectiveEngine(git=git).investigate(graph)
+    assert hypotheses[0].commit_sha == "symbol01", "a symbol hit must beat a bare blame hit"
+    assert "cart_total" in hypotheses[0].basis
+    assert any("named in the trace's frames" in reason for reason in hypotheses[0].reasons)
+
+
+def test_definition_change_earns_the_bonus():
+    graph = _graph_with_blame_and_symbol()
+    body_only = _FakeGit({
+        "blame001": "-import os\n+import os  # tidy\n",
+        "symbol01": "-    return price + fee\n+    return cart_total(price) + fee\n",
+    })
+    signature = _FakeGit({
+        "blame001": "-import os\n+import os  # tidy\n",
+        "symbol01": "-def cart_total(items):\n+def cart_total(items, currency=None):\n",
+    })
+    body = {h.commit_sha: h.score for h in DetectiveEngine(git=body_only).investigate(graph)}["symbol01"]
+    sig = {h.commit_sha: h.score for h in DetectiveEngine(git=signature).investigate(graph)}["symbol01"]
+    assert sig > body, "changing the definition must add to a body edit"
+    top = DetectiveEngine(git=signature).investigate(graph)[0]
+    assert "changes the definition of cart_total" in top.basis
+
+
+def test_blame_still_wins_when_nothing_touches_the_function():
+    graph = _graph_with_blame_and_symbol()
+    git = _FakeGit({
+        "blame001": "-import os\n+import os  # tidy\n",
+        "symbol01": "-# docs\n+## docs\n",
+    })
+    hypotheses = DetectiveEngine(git=git).investigate(graph)
+    assert hypotheses[0].commit_sha == "blame001"
