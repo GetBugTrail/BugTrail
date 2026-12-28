@@ -72,6 +72,7 @@ def study(repo: Path, limit: int = 120) -> dict:
         "recall_any": round(sum(1 for r in rows if r["any"]) / n, 3) if n else 0.0,
         "recall_all": round(sum(1 for r in rows if r["all"]) / n, 3) if n else 0.0,
         "empty_selection": sum(1 for r in rows if r["empty"]),
+        "test_files_in_tree": max((r["suite"] for r in rows), default=0),
         "mean_suite_fraction": round(sum(r["fraction"] for r in rows) / n, 3) if n else 0.0,
         "max_suite_fraction": max((r["fraction"] for r in rows), default=0.0),
         "misses": [r for r in rows if not r["any"]][:10],

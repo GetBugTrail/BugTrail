@@ -26,3 +26,6 @@ and its docs say exactly that.
 1. Choose the metric and the corpus before running the study, and record both here.
 2. Publish misses. A hit rate without its denominator is not a claim.
 3. Never publish a number produced by a build that is not the one tagged for release.
+4. Every published number records the tree state it was measured on: repository, commit, and for
+   share-of-suite figures the number of files in the denominator. A number without that cannot be
+   replayed.

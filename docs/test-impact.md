@@ -24,10 +24,15 @@ Provenance, so the numbers can be re-produced rather than trusted:
 | scikit-learn | `d7914e80432c3d0ae44911ab67b4aeb0e3c2d391` | `python tools/impact_study.py <repo> 170` |
 | BugTrail | `fa3d540763fb63f6e1ccae62cdfbfc1d2ccc6e2d` | `python tools/impact_study.py <repo> 200` |
 
+The suite fraction is a share of the test files in the tree that was measured, so an uncommitted
+patch that adds a test file moves the fraction while the recall figures stay fixed. The script
+prints `test_files_in_tree` for exactly this reason: it identifies which tree produced a number.
+
 Both measured 2026-12-28 with the engine in this commit. The study script prints its own
 provenance (repository remote, HEAD sha, commit limit, case count, date) in every run, so a table
-copied out of it carries what a reader needs to reproduce it. The scikit-learn run takes about two
-minutes, which is why it belongs in CI rather than in a person's afternoon.
+copied out of it carries what a reader needs to reproduce it. The scikit-learn run takes roughly two and a
+half minutes on a warm clone, which is why it belongs in CI rather than in a person's afternoon;
+a command window that kills it early is a short timeout, not a broken study.
 
 Both populations are reported because they behave differently. A src-layout repository keeps its
 package under `src/`, so a path-derived module name reads `src.pkg.mod` while the code imports
