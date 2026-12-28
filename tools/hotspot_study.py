@@ -16,7 +16,6 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
-from datetime import datetime, timezone
 from pathlib import Path
 
 from bugtrail.engines.hotspots import FIX_WORDS, _commit_stream, _is_source, rank_hotspots  # noqa: E402

@@ -10,7 +10,8 @@ from bugtrail import __version__
 from bugtrail.adapters.git import GitAdapter
 from bugtrail.config import load_config, write_default_config
 from bugtrail.demo import run_demo
-from bugtrail.engines.hotspots import rank_hotspots, render as render_hotspots
+from bugtrail.engines.hotspots import rank_hotspots
+from bugtrail.engines.hotspots import render as render_hotspots
 from bugtrail.investigation.pipeline import run_investigation
 from bugtrail.investigation.report import render_cost_summary, render_report
 from bugtrail.storage import Storage

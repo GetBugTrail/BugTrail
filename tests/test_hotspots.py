@@ -29,7 +29,11 @@ def _repo(tmp_path: Path) -> Path:
     _git(repo, "config", "user.name", "t")
     _commit(repo, "add modules", {"pkg/a.py": "def a(x):\n    return x\n", "pkg/b.py": "def b():\n    return 1\n"})
     _commit(repo, "fix crash in a", {"pkg/a.py": "def a(x):\n    if x is None:\n        return 0\n    return x\n"})
-    _commit(repo, "fix regression in a", {"pkg/a.py": "def a(x):\n    if x is None:\n        return -1\n    return x\n"})
+    _commit(
+        repo,
+        "fix regression in a",
+        {"pkg/a.py": "def a(x):\n    if x is None:\n        return -1\n    return x\n"},
+    )
     _commit(repo, "add docs", {"docs/readme.md": "hello\n"})
     return repo
 
