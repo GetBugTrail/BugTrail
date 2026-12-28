@@ -28,6 +28,18 @@ bugtrail demo
 `bugtrail demo` builds a four-commit repository, plants a real bug, and runs the real
 investigation on it. The newest commit only edits the README; the culprit is older.
 
+## Which tests does this change touch?
+
+```bash
+bugtrail impacted --since origin/main   # or: --file src/app/cart.py
+```
+
+It lists the test files your change reaches, through the repository's own imports. Measured on
+53 real commits that touched both source and tests in scikit-learn: it selected the test the
+commit had to update 98% of the time, and it selected about 60% of the suite to do it. So treat
+it as the order to run tests in, not as permission to skip the rest:
+[docs/test-impact.md](docs/test-impact.md).
+
 ## Use it on your project
 
 ```bash

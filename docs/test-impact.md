@@ -1,0 +1,43 @@
+# Test impact, measured
+
+`bugtrail impacted` lists the test files a change touches, by import reachability: parse each
+file's imports, map them onto the repository's own files, and select every test whose import
+closure reaches a changed file. Python uses the AST; the other adapters match import, require and
+use patterns by path.
+
+## What the recall number covers
+
+The figure is measured **per commit that touched both source and test files**. The test files such
+a commit touched stand in for "the tests the change had to update". It says nothing about commits
+that touched no tests, and nothing about bugs whose tests were never updated, so it is a floor on
+usefulness, not a guarantee. A reader who assumes it covers every commit is reading it wrong.
+
+| population | cases | recall (any) | recall (all) | empty selections | mean share of suite selected |
+| --- | --- | --- | --- | --- | --- |
+| scikit-learn, flat layout | 53 | 0.981 | 0.925 | 0 | 0.60 |
+| BugTrail itself, src layout | 19 | 0.947 | 0.737 | 0 | 0.47 |
+
+Reproduce with `python tools/impact_study.py <repo> <commit-limit>`.
+
+Both populations are reported because they behave differently. A src-layout repository keeps its
+package under `src/`, so a path-derived module name reads `src.pkg.mod` while the code imports
+`pkg.mod`; without indexing both names the selection is empty on every case. That bug was real, it
+was found on this repository, and the src-layout row is the measurement that would have caught it.
+
+## What it is not
+
+At a mean of roughly half the suite selected, this is **test ordering, not test skipping**. The
+honest claim is "run these first". A savings claim needs the fraction well under a third, and the
+attempt to get there failed (below).
+
+## The experiment that failed
+
+Pre-registered before running: treat package `__init__` modules as pass-through - count them when
+reached, do not follow their imports - because an init re-exports and following it makes every
+test in the repository depend on everything the package exports. Keep it only if the mean suite
+fraction fell below 0.40 with recall (any) at or above 0.95.
+
+Result on the same 53 scikit-learn cases: mean fraction fell to 0.23, but recall (any) fell to
+0.83 and recall (all) to 0.74, with three commits producing no selection at all. **Rejected.** It
+met the savings side of the rule and broke the correctness side, and a test selector that misses
+the test is worse than one that runs too much.

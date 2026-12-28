@@ -66,3 +66,10 @@ def test_src_layout_selects_the_test_that_imports_the_changed_module(tmp_path: P
         "a src-layout package imports as pkg.core, so src/pkg/core.py must still match"
     )
     assert impact.reasons["tests/test_core.py"] == ["src/pkg/core.py"]
+
+
+def test_a_changed_test_file_is_always_selected(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    impact = impacted_tests(repo, ["pkg/tests/test_unrelated.py"])
+    assert "pkg/tests/test_unrelated.py" in impact.tests
+    assert impact.reasons["pkg/tests/test_unrelated.py"] == ["changed in this diff"]

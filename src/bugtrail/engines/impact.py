@@ -167,6 +167,12 @@ def impacted_tests(repo: Path, changed: list[str], *, depth: int = 8) -> Impact:
         if hits:
             result.tests.append(test)
             result.reasons[test] = sorted(hits)
+    # A test file that changed is impacted by definition; the graph cannot see that on its own
+    # because it only walks from tests towards source.
+    for test in sorted(changed_set & set(tests)):
+        if test not in result.reasons:
+            result.tests.append(test)
+            result.reasons[test] = ["changed in this diff"]
     result.tests.sort()
     return result
 

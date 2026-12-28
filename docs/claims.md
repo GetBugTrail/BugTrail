@@ -9,6 +9,8 @@ corpus, and the CI job that guards it. A claim with no command does not get publ
 | 2 | The exact commit is in the top three about four times in ten | same | hit@3 5/13 (38%); hit@1 1/13 (8%) | 2026-12-28 | same | `study` job |
 | 3 | With no frame from the repo it says so instead of guessing | `bugtrail study` | 0 of 9 correct; 2 of 9 labelled weak leads after the fallback | 2026-12-28 | same, no-frame slice | none yet |
 
+| 5 | `impacted` selects the test a change had to update 98% of the time, over about 60% of the suite | `python tools/impact_study.py <repo> <limit>` | recall (any) 0.981, recall (all) 0.925, mean suite fraction 0.60 | 2026-12-28 | 53 scikit-learn commits that touched both source and tests (flat layout); 19 BugTrail commits (src layout): 0.947, 0.737, 0.47 | none yet |
+
 ## Not published, and why
 
 **Hotspots lift (not a published claim).** The study ranks files by churn alone as a baseline, and
