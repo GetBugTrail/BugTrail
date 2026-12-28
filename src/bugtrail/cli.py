@@ -130,22 +130,22 @@ def investigate(
         session = session.model_copy(update={"recurrence": recurrence})
         Storage(root).save(session)
     print(render_report(session))
-    if not no_ai:
-        if config.ai_enabled and not session.ai_summary:
-            print(
-                "\nTip: AI is configured but unreachable. Start the local service "
-                "(run a local OpenAI-compatible endpoint such as Ollama at "
-                "http://localhost:11434/v1) or "
-                "check your BUGTRAIL_API_KEY / base_url.",
-                file=sys.stderr,
-            )
-        elif not config.ai_enabled:
-            print(
-                "\nTip: enable AI notes for a plain-English explanation of the ranking "
-                "(`bugtrail init --base-url http://127.0.0.1:8000/v1 --model qwen2.5-coder-0.5b-instruct` "
-                "for a free local model, or set BUGTRAIL_API_KEY for a cloud provider).",
-                file=sys.stderr,
-            )
+    state = getattr(session, "ai_state", "") or ""
+    if not no_ai and state == "no_key":
+        print(
+            "\nNo AI key on this machine, so the AI summary was skipped. The ranking above is "
+            "complete without it.\nTo add one: bugtrail config set-key --provider groq "
+            "(then: bugtrail init --base-url https://api.groq.com/openai/v1 "
+            "--model llama-3.1-8b-instant)",
+            file=sys.stderr,
+        )
+    elif not no_ai and state == "unreachable":
+        print(
+            "\nThe AI endpoint could not be reached, so no summary was written. The ranking is "
+            "unaffected.\nCheck base_url and model in bugtrail.toml, or point them at a local "
+            "OpenAI-compatible endpoint such as http://localhost:11434/v1",
+            file=sys.stderr,
+        )
     print(f"\nSession saved to {path}")
 
 

@@ -85,7 +85,8 @@ def run_investigation(
     hypotheses = detective.investigate(graph, require_frames=commit_head is None)
 
     ai_summary = ""
-    if allow_ai and config.ai_enabled:
+    ai_state = config.ai_state() if allow_ai else "skipped"
+    if ai_state == "ready":
         provider = AIProvider(config.ai, config.api_key())
         if provider.available:
             prompt = _build_ai_prompt(graph, hypotheses)
@@ -104,6 +105,9 @@ def run_investigation(
                 )
                 hypotheses = _maybe_rerank(hypotheses, result.content)
                 ai_summary = result.content.strip()
+                ai_state = "used"
+            else:
+                ai_state = "unreachable"
 
     session = InvestigationSession.create(
         session_id=new_session_id(),
@@ -114,6 +118,7 @@ def run_investigation(
         hypotheses=hypotheses,
         costs=ledger,
         ai_summary=ai_summary,
+        ai_state=ai_state,
         timeline=build_timeline(graph),
     )
     return session

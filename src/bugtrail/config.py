@@ -42,9 +42,30 @@ class BugTrailConfig(BaseModel):
     ai: AIConfig = Field(default_factory=AIConfig)
     privacy: PrivacyConfig = Field(default_factory=PrivacyConfig)
 
+    def is_local_endpoint(self) -> bool:
+        """A local model server needs no key, so it is ready without one."""
+        host = (self.ai.base_url or "").lower()
+        return self.ai.provider in ("ollama", "local", "bugtrail-ai") or any(
+            marker in host for marker in ("localhost", "127.0.0.1", "0.0.0.0", "[::1]")
+        )
+
     @property
     def ai_enabled(self) -> bool:
-        return self.privacy.scope != "local"
+        """True only when the AI step can actually run: allowed, and either keyed or local."""
+        return self.ai_state() == "ready"
+
+    def ai_state(self) -> str:
+        """One of: disabled, no_key, ready.
+
+        "disabled" means the user turned the AI step off. "no_key" means it is allowed, the
+        endpoint is remote, and there is no key on this machine - a supported mode, not a
+        misconfiguration. A local endpoint is ready without a key.
+        """
+        if self.privacy.scope == "local":
+            return "disabled"
+        if self.api_key() is not None or self.is_local_endpoint():
+            return "ready"
+        return "no_key"
 
     def api_key(self) -> str | None:
         """The key for the AI step: environment first, then the local credentials file.

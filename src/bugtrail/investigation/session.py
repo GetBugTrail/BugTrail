@@ -20,6 +20,8 @@ class InvestigationSession(BaseModel):
     timeline: list[dict[str, Any]] = Field(default_factory=list)
     recurrence: list[dict[str, Any]] = Field(default_factory=list)
     ai_summary: str = ""
+    # disabled | no_key | used | unreachable | skipped
+    ai_state: str = ""
     costs: CostLedger = Field(default_factory=CostLedger)
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
@@ -34,6 +36,7 @@ class InvestigationSession(BaseModel):
         hypotheses: list[Hypothesis],
         costs: CostLedger,
         ai_summary: str = "",
+        ai_state: str = "",
         timeline: list[dict[str, Any]] | None = None,
         recurrence: list[dict[str, Any]] | None = None,
     ) -> "InvestigationSession":
@@ -45,6 +48,7 @@ class InvestigationSession(BaseModel):
             graph=graph,
             hypotheses=hypotheses,
             ai_summary=ai_summary,
+            ai_state=ai_state,
             timeline=timeline or [],
             recurrence=recurrence or [],
             costs=costs,

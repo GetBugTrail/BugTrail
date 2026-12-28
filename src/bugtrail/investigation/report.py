@@ -137,6 +137,13 @@ def render_report(session: InvestigationSession) -> str:
         lines.append("")
         lines.append("AI NOTES")
         lines.append("  " + summary)
+    else:
+        state = getattr(session, "ai_state", "") or ""
+        note = AI_SKIP_NOTES.get(state)
+        if note:
+            lines.append("")
+            lines.append("AI STEP")
+            lines.append(f"  {note}")
 
     if session.costs.total > 0:
         lines.append("")
@@ -148,6 +155,16 @@ def render_report(session: InvestigationSession) -> str:
         lines.append("-" * max_width)
         lines.append(f"{format_cost(session.costs.total):>8}  Total")
     return "\n".join(lines)
+
+
+AI_SKIP_NOTES = {
+    "no_key": "skipped: no AI key on this machine. The ranking above is complete without one; "
+    "`bugtrail config set-key --provider groq` adds one.",
+    "disabled": "off: the AI step is disabled in this project's config (privacy.scope = local).",
+    "unreachable": "requested, but the endpoint could not be reached. The ranking above is "
+    "unaffected; check base_url and model, or run a local OpenAI-compatible endpoint.",
+    "skipped": "skipped for this run (--no-ai).",
+}
 
 
 def _failing_line(exception: dict[str, Any]) -> str | None:
