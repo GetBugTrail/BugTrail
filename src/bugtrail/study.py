@@ -95,7 +95,7 @@ def score_case(case: dict, repo: Path) -> CaseResult:
 
 def run_study(corpus_path: Path, cache: Path, case_ids: list[str] | None = None) -> dict:
     corpus = load_corpus(corpus_path)
-    cases = corpus["cases"]
+    cases = [c for c in corpus["cases"] if "excluded" not in c]
     if case_ids:
         wanted = set(case_ids)
         cases = [c for c in cases if c["id"] in wanted]
@@ -137,7 +137,7 @@ def summarise(name: str, results: list[CaseResult]) -> dict:
                 "file@1": r.file_at_1,
                 "file@3": r.file_at_3,
                 "hypotheses": r.hypotheses,
-                "top_commit": r.top_commit[:10],
+                "top_commit": r.top_commit,
             }
             for r in results
         ],

@@ -13,10 +13,10 @@ Free, local, no account. The AI step is optional and never decides the ranking.
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 **How well it works, measured.** When your traceback contains a frame from your own code,
-BugTrail names the file to look at in the top three about seven times out of ten, and the
-exact commit about four times out of ten. When your traceback contains no frame from your
-project, it says so instead of guessing. Twenty-three real bug reports, two repositories,
-misses included: [docs/accuracy.md](docs/accuracy.md).
+BugTrail names the file to look at in the top three about six times out of ten, and the exact
+commit about one time in seven. When your traceback contains no frame from your project, it
+says so instead of guessing. Twenty-two real bug reports, two repositories, misses included:
+[docs/accuracy.md](docs/accuracy.md).
 
 ## Try it in ten seconds
 
