@@ -44,8 +44,16 @@ def is_source(path: str) -> bool:
     return Path(path).suffix in SOURCE_EXT and not is_test_path(path)
 
 
-def _python_module_index(files: list[str]) -> dict[str, str]:
-    """Map a dotted module name to its file, e.g. sklearn.utils.validation -> that .py."""
+SOURCE_ROOTS = ("src",)
+
+
+def _python_module_index(files: list[str], source_roots: tuple[str, ...] = SOURCE_ROOTS) -> dict[str, str]:
+    """Map a dotted module name to its file, e.g. sklearn.utils.validation -> that .py.
+
+    A repository using a source layout keeps its package under a root such as ``src/``, so the
+    path-derived name is ``src.pkg.mod`` while the code imports ``pkg.mod``. Each file is indexed
+    under both names, otherwise nothing a test imports ever matches and every selection is empty.
+    """
     index: dict[str, str] = {}
     for path in files:
         if not path.endswith(".py"):
@@ -53,7 +61,12 @@ def _python_module_index(files: list[str]) -> dict[str, str]:
         stem = path[:-3]
         if stem.endswith("/__init__"):
             stem = stem[: -len("/__init__")]
-        index[stem.replace("/", ".")] = path
+        dotted = stem.replace("/", ".")
+        index[dotted] = path
+        for root in source_roots:
+            prefix = f"{root}."
+            if dotted.startswith(prefix):
+                index.setdefault(dotted[len(prefix) :], path)
     return index
 
 
