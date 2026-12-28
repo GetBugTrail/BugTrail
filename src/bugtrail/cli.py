@@ -10,6 +10,7 @@ from bugtrail import __version__
 from bugtrail.adapters.git import GitAdapter
 from bugtrail.config import load_config, write_default_config
 from bugtrail.demo import run_demo
+from bugtrail.engines.hotspots import rank_hotspots, render as render_hotspots
 from bugtrail.investigation.pipeline import run_investigation
 from bugtrail.investigation.report import render_cost_summary, render_report
 from bugtrail.storage import Storage
@@ -187,6 +188,41 @@ def history(limit: int = typer.Option(20, "--limit", help="How many sessions to 
         confidence = f"  {item['top_confidence'] * 100:.0f}%" if item["top_confidence"] else ""
         print(f"{item['created_at']}  {exc:<28} {top[:60]}{confidence}")
         print(f"      {item['id']}  {item['repo_root']}")
+
+
+@app.command()
+def hotspots(
+    since: str | None = typer.Option(None, "--since", help="Only commits after this date, e.g. 2025-01-01."),
+    until: str | None = typer.Option(None, "--until", help="Only commits before this date."),
+    top: int = typer.Option(15, "--top", help="How many files to show."),
+    as_json: bool = typer.Option(False, "--json", help="Machine-readable output."),
+) -> None:
+    """Rank the files where bug fixes keep landing."""
+    repo = _git_root()
+    if repo is None:
+        print("Error: not inside a git repository.", file=sys.stderr)
+        raise typer.Exit(1)
+    stats = rank_hotspots(repo, since=since, until=until, top=top)
+    if as_json:
+        import json
+
+        print(json.dumps([
+            {
+                "path": s.path,
+                "score": s.score,
+                "fixes": s.fixes,
+                "commits": s.commits,
+                "fix_ratio": round(s.fix_ratio, 3),
+                "branches": s.branches,
+                "lines": s.lines,
+                "churn": s.churn,
+                "last_fix_days": round(s.last_fix_days, 1) if s.last_fix_days is not None else None,
+                "parts": {k: round(v, 4) for k, v in s.parts.items()},
+            }
+            for s in stats
+        ], indent=2))
+        return
+    print(render_hotspots(stats, since=since, until=until))
 
 
 @app.command()
