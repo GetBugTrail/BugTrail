@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import stat
+import sys
 from pathlib import Path
 
 import pytest
@@ -24,8 +25,11 @@ def test_set_key_writes_a_private_file_outside_the_repo() -> None:
     path = credentials.set_key("groq", "gsk-test-1234567890")
     assert path.exists()
     assert path.parent.parent.name == "config", "the key must live in the user's config dir"
-    mode = stat.S_IMODE(path.stat().st_mode)
-    assert mode == 0o600, f"expected 600 permissions, got {oct(mode)}"
+    if sys.platform != "win32":
+        # POSIX mode bits. Windows has none: there the profile directory's ACLs are the
+        # protection, which docs/byok.md says plainly.
+        mode = stat.S_IMODE(path.stat().st_mode)
+        assert mode == 0o600, f"expected 600 permissions, got {oct(mode)}"
     assert credentials.stored_key("groq") == "gsk-test-1234567890"
 
 

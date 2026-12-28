@@ -26,7 +26,9 @@ bugtrail config clear-key --provider groq
 ```
 
 `set-key` writes to `$XDG_CONFIG_HOME/bugtrail/credentials` (or `~/.config/bugtrail/credentials`),
-mode `600`, outside the repository. `config show` prints the key masked and says whether it came
+mode `600`, outside the repository. On Windows there are no POSIX mode bits, so the protection
+there is the ACL on your user profile directory, which is not world-readable by default; the file
+still lives outside the repository, and nothing writes it anywhere else. `config show` prints the key masked and says whether it came
 from the environment or the file.
 
 Then point the project at that provider once:

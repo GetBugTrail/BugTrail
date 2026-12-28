@@ -78,8 +78,15 @@ def panel(title: str, rows: list[str], width: int = 70) -> str:
     top = "─" * max(0, inner - len(title) - 1)
     lines = [f"{style('╭─ ', 'grey')}{style(title, 'bold')}{style(' ' + top + '╮', 'grey')}"]
     for row in rows:
-        pad = max(0, inner - len(_plain(row)))
-        lines.append(f"{style('│ ', 'grey')}{row}{' ' * pad}{style(' │', 'grey')}")
+        # Wrap long rows so the box stays a box; continuation lines keep the indent.
+        import textwrap
+
+        text = _plain(row)
+        chunks = textwrap.wrap(text, width=inner, break_long_words=True,
+                               break_on_hyphens=False) or [""]
+        for chunk in chunks:
+            pad = max(0, inner - len(chunk))
+            lines.append(f"{style('│ ', 'grey')}{chunk}{' ' * pad}{style(' │', 'grey')}")
     lines.append(style("╰" + "─" * (width - 2) + "╯", "grey"))
     return "\n".join(lines)
 

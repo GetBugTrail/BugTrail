@@ -26,12 +26,14 @@ SKIP_DIRS = {"tests", "test", "spec", "__tests__", "docs", "doc"}
 @dataclass
 class FileRisk:
     path: str
+    changed: bool = True
     added: int = 0
     removed: int = 0
     hotspot: float = 0.0
     hotspot_fixes: int = 0
     removed_symbols: list[str] = field(default_factory=list)
-    still_referenced: dict[str, int] = field(default_factory=dict)
+    references: dict[str, dict[str, list[int]]] = field(default_factory=dict)
+    test_references: dict[str, int] = field(default_factory=dict)
     removed_guards: int = 0
     broad_excepts: int = 0
     reasons: list[str] = field(default_factory=list)
@@ -41,7 +43,9 @@ class FileRisk:
         score = 0.0
         if self.hotspot:
             score += 1.5
-        if any(self.still_referenced.values()):
+        if not self.changed:
+            score += 2.5
+        if any(self.references.values()):
             score += 2.0
         if self.removed_guards:
             score += 0.5 * min(self.removed_guards, 3)
@@ -85,20 +89,31 @@ def diff_for(repo: Path, base: str, head: str, path: str) -> str:
     return _git(repo, "diff", "--unified=0", f"{base}...{head}", "--", path)
 
 
-def _count_references(repo: Path, symbol: str, defining_file: str) -> int:
+def _references(repo: Path, symbol: str, defining_file: str) -> tuple[dict[str, list[int]], int]:
+    """Where a removed symbol is still referenced: {file: [lines]}, plus a test-only count.
+
+    The defining file is excluded, because a definition is not a use. References inside test files
+    are counted separately rather than folded in, since a test mentioning a symbol is not a caller
+    that will crash.
+    """
     out = subprocess.run(
-        ["git", "-C", str(repo), "grep", "-I", "-w", "-c", symbol, "--", "*.py", "*.js", "*.ts", "*.php", "*.go"],
+        ["git", "-C", str(repo), "grep", "-I", "-n", "-w", symbol, "--",
+         "*.py", "*.js", "*.ts", "*.php", "*.go"],
         capture_output=True, text=True,
     ).stdout
-    total = 0
+    files: dict[str, list[int]] = {}
+    test_refs = 0
     for line in out.splitlines():
-        path, _, count = line.rpartition(":")
-        if not count.isdigit():
+        path, _, rest = line.partition(":")
+        number, _, _content = rest.partition(":")
+        path = path.replace("\\", "/")
+        if path == defining_file or not number.isdigit():
             continue
-        if path.replace("\\", "/") == defining_file:
+        if is_test_path(path):
+            test_refs += 1
             continue
-        total += int(count)
-    return total
+        files.setdefault(path, []).append(int(number))
+    return files, test_refs
 
 
 def parse_coverage(path: Path) -> dict[str, set[int]]:
@@ -161,22 +176,47 @@ def review(repo: Path, base: str, head: str, *, coverage_file: Path | None = Non
                 if symbol not in risk.removed_symbols:
                     risk.removed_symbols.append(symbol)
         for symbol in risk.removed_symbols:
-            refs = _count_references(repo, symbol, path)
-            if refs:
-                risk.still_referenced[symbol] = refs
+            files, test_refs = _references(repo, symbol, path)
+            if files:
+                risk.references[symbol] = files
+            if test_refs:
+                risk.test_references[symbol] = test_refs
         hot = hotspots.get(path)
         if hot is not None:
             risk.hotspot = hot.score
             risk.hotspot_fixes = hot.fixes
         if hot is not None:
             risk.reasons.append(f"hotspot: {hot.fixes} bug-fix commits touched it (score {hot.score})")
-        for symbol, refs in risk.still_referenced.items():
-            risk.reasons.append(f"removes {symbol}, still used {refs} time(s) elsewhere")
+        for symbol, files in risk.references.items():
+            first = sorted(files)[0]
+            lines = files[first]
+            where = f"{first} line {lines[0]}" if lines else first
+            others = len(files) - 1
+            suffix = f" (+{others} other file{'s' if others != 1 else ''})" if others else ""
+            risk.reasons.append(f"removes {symbol}; still referenced in {where}{suffix}")
+        for symbol, count in risk.test_references.items():
+            risk.reasons.append(f"removes {symbol}; {count} reference(s) left in tests only")
         if risk.removed_guards:
             risk.reasons.append(f"removes {risk.removed_guards} guard or error-handling line(s)")
         if risk.broad_excepts:
             risk.reasons.append(f"adds {risk.broad_excepts} broad except clause(s)")
         result.files.append(risk)
+
+    # A file that still imports something this diff removes is where the crash will be, so it
+    # belongs in the verdict even though the diff never touched it.
+    by_path = {risk.path: risk for risk in result.files}
+    for risk in list(result.files):
+        for symbol, files in risk.references.items():
+            for ref_file, lines in files.items():
+                affected = by_path.get(ref_file)
+                if affected is None:
+                    affected = FileRisk(path=ref_file, changed=False)
+                    by_path[ref_file] = affected
+                    result.files.append(affected)
+                where = f" line {lines[0]}" if lines else ""
+                affected.reasons.append(
+                    f"imports {symbol}, which this diff removes from {risk.path} ({ref_file}{where})"
+                )
 
     if coverage_file and Path(coverage_file).exists():
         covered = parse_coverage(Path(coverage_file))

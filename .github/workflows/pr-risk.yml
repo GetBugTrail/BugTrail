@@ -51,10 +51,11 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha }}
           COVERAGE: ${{ inputs.coverage-path }}
         run: |
+          # --markdown: the comment is markdown, so terminal layout and colour must not reach it.
           if [ -n "$COVERAGE" ] && [ -f "$COVERAGE" ]; then
-            bugtrail review --base "$BASE" --head "$HEAD" --coverage "$COVERAGE" > review.md
+            bugtrail review --base "$BASE" --head "$HEAD" --coverage "$COVERAGE" --markdown > review.md
           else
-            bugtrail review --base "$BASE" --head "$HEAD" > review.md
+            bugtrail review --base "$BASE" --head "$HEAD" --markdown > review.md
           fi
           cat review.md
 

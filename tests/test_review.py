@@ -48,8 +48,9 @@ def test_flags_a_removed_symbol_that_is_still_used(tmp_path: Path) -> None:
     assert flagged, "removing a symbol another module imports must trip a signal"
     cart = next(f for f in flagged if f.path == "cart.py")
     assert "discount" in cart.removed_symbols
-    assert cart.still_referenced.get("discount", 0) >= 1
-    assert any("still used" in reason for reason in cart.reasons)
+    assert "app.py" in cart.references.get("discount", {}), "the caller file must be named"
+    assert cart.references["discount"]["app.py"], "the line number must be recorded"
+    assert any("still referenced in app.py line" in reason for reason in cart.reasons)
 
 
 def test_impacted_tests_come_from_the_change(tmp_path: Path) -> None:
@@ -82,3 +83,25 @@ def test_markdown_says_what_it_did_not_check(tmp_path: Path) -> None:
     assert "What this did not check" in text
     assert "No model was used" in text
     assert "Read closely" in text
+
+
+def test_test_only_references_are_labeled_separately(tmp_path: Path) -> None:
+    """A test mentioning a removed symbol is not a caller that will crash."""
+    repo, base = _repo(tmp_path)
+    (repo / "tests" / "test_cart.py").write_text(
+        "from cart import discount, total\n\n\ndef test_total():\n    assert total([{'price': 2}]) == 2\n"
+    )
+    subprocess.run(["git", "-C", str(repo), "commit", "-aqm", "keep test import"], check=True)
+    result = review(repo, base, "HEAD")
+    cart = next(f for f in result.flagged if f.path == "cart.py")
+    assert any("tests only" in reason for reason in cart.reasons)
+
+
+def test_the_verdict_names_the_file_that_will_crash(tmp_path: Path) -> None:
+    """A caller left behind by a removed symbol is the file to read, not the one that removed it."""
+    repo, base = _repo(tmp_path)
+    result = review(repo, base, "HEAD")
+    flagged = result.flagged
+    assert flagged[0].path == "app.py", "the importer that will crash must lead the verdict"
+    assert flagged[0].changed is False, "it is not part of the diff, and the output says so"
+    assert any("which this diff removes" in reason for reason in flagged[0].reasons)
