@@ -17,10 +17,12 @@ on:
     inputs:
       ref:
         description: BugTrail ref to install (a tag once v1.1.0 exists).
+        type: string
         required: false
         default: main
       coverage-path:
         description: Path to a Cobertura XML coverage report, if your CI produces one.
+        type: string
         required: false
         default: ""
 
