@@ -1,9 +1,5 @@
 name: "BugTrail investigate"
-description: >
-  Run a BugTrail root-cause investigation on a stack trace and save the report.
-  Pair with actions/github-script in your workflow to post the report as a
-  comment on a bug report issue.
-
+description: "Investigate a bug from a stack trace and save a report with ranked suspects and evidence."
 inputs:
   error-file:
     description: >
@@ -82,3 +78,7 @@ runs:
         set -e
         echo "report-path=${{ github.workspace }}/$REPORT_PATH" >> "$GITHUB_OUTPUT"
         echo "exit-code=$CODE" >> "$GITHUB_OUTPUT"
+
+branding:
+  icon: search
+  color: orange
