@@ -85,6 +85,29 @@ class DetectiveEngine:
                     entry["file_change"] = True
                 entry["files"].append(path)
 
+        functions = self._trace_functions(graph)
+        diff_text = getattr(self.git, "diff_text", None)
+        if functions and diff_text and getattr(self.git, "available", False):
+            for sha, entry in hits.items():
+                diff = diff_text(sha)
+                if not diff:
+                    continue
+                touched, signature = self._functions_in_diff(diff, functions)
+                if not touched:
+                    continue
+                entry["callpath"] = touched
+                entry["score"] += 0.9
+                entry["reasons"].append(
+                    f"Commit {sha[:10]} changes {', '.join(sorted(touched)[:3])}, "
+                    "named in the trace's frames"
+                )
+                if signature:
+                    entry["signature"] = signature
+                    entry["score"] += 0.4
+                    entry["reasons"].append(
+                        f"Commit {sha[:10]} changes the definition of {signature}"
+                    )
+
         symbol = self._missing_symbol(graph)
         if symbol and getattr(self.git, "available", False):
             scan_depth = self.commit_window if self.commit_window > 0 else 200
@@ -177,6 +200,18 @@ class DetectiveEngine:
             confidence, basis = 0.8, "the error names a dependency this commit changed in the manifest"
         elif entry.get("symbol"):
             confidence, basis = 0.8, "the commit removes a symbol the error says is missing"
+        elif entry.get("callpath"):
+            names = ", ".join(sorted(entry["callpath"])[:3])
+            confidence, basis = (
+                0.7,
+                f"the commit changes {names}, which the trace shows running",
+            )
+            if entry.get("signature"):
+                confidence, basis = (
+                    0.75,
+                    f"the commit changes the definition of {entry['signature']}, "
+                    "which the trace shows running",
+                )
         elif entry.get("blame"):
             confidence, basis = 0.55, "blame: the commit that last changed the line in the trace"
         elif entry.get("file_change"):
@@ -198,6 +233,35 @@ class DetectiveEngine:
             confidence *= 0.05
             basis += "; merge commit"
         return round(min(0.9, confidence), 2), basis
+
+    @staticmethod
+    def _trace_functions(graph: EvidenceGraph) -> set[str]:
+        """Function names the trace says were running."""
+        names: set[str] = set()
+        for exception in graph.exceptions():
+            for frame in exception.data.get("frames", []) or []:
+                fn = (frame.get("fn") or "").strip()
+                if len(fn) >= 3 and fn not in {"<module>", "<lambda>", "wrapper", "inner"}:
+                    names.add(fn)
+        return names
+
+    @staticmethod
+    def _functions_in_diff(diff: str, functions: set[str]) -> tuple[set[str], str]:
+        """Which of the trace's functions this diff edits, and whether one is redefined."""
+        touched: set[str] = set()
+        signature = ""
+        definition = re.compile(r"^[+-]\s*(?:async\s+)?(?:def|function|class)\s+(\w+)")
+        for line in diff.splitlines():
+            if not line or line[0] not in "+-" or line.startswith(("+++", "---")):
+                continue
+            for fn in functions:
+                if re.search(rf"\b{re.escape(fn)}\b", line):
+                    touched.add(fn)
+                    break
+            match = definition.match(line)
+            if match and match.group(1) in functions:
+                signature = match.group(1)
+        return touched, signature
 
     @staticmethod
     def _missing_symbol(graph: EvidenceGraph) -> str | None:

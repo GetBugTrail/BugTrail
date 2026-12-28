@@ -23,8 +23,8 @@ below with the reason.
 
 | slice | cases | hit@1 | hit@3 | file@1 | file@3 |
 | --- | --- | --- | --- | --- | --- |
-| all | 22 | 2 (9%) | 2 (9%) | 5 (23%) | 8 (36%) |
-| trace had at least one frame from the repo | 13 | 2 (15%) | 2 (15%) | 5 (38%) | 8 (62%) |
+| all | 22 | 1 (5%) | 5 (23%) | 6 (27%) | 10 (45%) |
+| trace had at least one frame from the repo | 13 | 1 (8%) | 5 (38%) | 6 (46%) | 10 (77%) |
 | trace had no frame from the repo | 9 | 0 | 0 | 0 | 0 |
 
 These are the numbers `bugtrail study --corpus docs/study/corpus-accuracy.json` prints. One of
@@ -49,6 +49,14 @@ the repository produced no hypothesis at all. After the fallback, 2 of these 9 r
 weak lead at 30-35% instead of nothing, and neither is the bug-introducing commit. So the zero in
 that row is about accuracy, not about output: the fix changed what the tool says in that case,
 not whether it is right.
+
+**The ranking changed once, and this table is the after.** The earlier version of the ranking
+was anchored on blame and scored hit@1 2, hit@3 2, file@1 5, file@3 8 on the frame slice. The
+experiment that replaced it is pre-registered in `docs/study/preregistration-001.md`: weight the
+evidence that a commit touched a function the trace names, and demote blame to one signal among
+others. It was kept because hit@3 rose from 2 to 5 while file@3 rose from 8 to 10, which was the
+condition written down before the run. hit@1 fell from 2 to 1, and that is in the table above
+rather than hidden.
 
 **An earlier version of this page reported hit@1 3, hit@3 5, file@1 5, file@3 9 for the frame
 slice.** Those numbers came from a scratch run whose per-case output is not reproducible from

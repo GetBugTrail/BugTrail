@@ -5,8 +5,8 @@ corpus, and the CI job that guards it. A claim with no command does not get publ
 
 | # | Claim (as published) | Reproduce with | Number | Measured | Corpus | Guard |
 |---|---|---|---|---|---|---|
-| 1 | The file is in the top three about six times in ten, when the trace has a frame from your code | `bugtrail study` | file@3 8/13 (62%) | 2026-12-28 | scikit-learn `d7914e8`, pandas `e398c4f`, 22 replayable reports | `study` job in `.github/workflows/study.yml` |
-| 2 | The exact commit is in the top three about one time in seven | same | hit@3 2/13 (15%); hit@1 2/13 (15%) | 2026-12-28 | same | `study` job |
+| 1 | The file is in the top three about eight times in ten, when the trace has a frame from your code | `bugtrail study` | file@3 10/13 (77%) | 2026-12-28 | scikit-learn `d7914e8`, pandas `e398c4f`, 22 replayable reports | `study` job in `.github/workflows/study.yml` |
+| 2 | The exact commit is in the top three about four times in ten | same | hit@3 5/13 (38%); hit@1 1/13 (8%) | 2026-12-28 | same | `study` job |
 | 3 | With no frame from the repo it says so instead of guessing | `bugtrail study` | 0 of 9 correct; 2 of 9 labelled weak leads after the fallback | 2026-12-28 | same, no-frame slice | none yet |
 
 ## Not published, and why

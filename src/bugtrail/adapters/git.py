@@ -152,6 +152,13 @@ class GitAdapter:
             out = ""
         return out
 
+    def diff_text(self, sha: str) -> str:
+        """The commit's own diff, without the message, for signal scans."""
+        try:
+            return self._git("show", "--unified=0", "--format=", f"{sha}~1..{sha}")
+        except RuntimeError:
+            return ""
+
     def is_whitespace_only(self, sha: str) -> bool:
         """True when the commit changes no non-whitespace content.
 
