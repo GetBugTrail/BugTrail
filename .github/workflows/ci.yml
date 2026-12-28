@@ -5,11 +5,18 @@ on:
     branches: [main]
   pull_request:
 
-# One run per ref. A push that supersedes an earlier one cancels it instead of
-# leaving it to hold a scarce macOS runner for the rest of the matrix.
+# One run per ref on a pull request: a new push to the same PR cancels the run it
+# supersedes, which is where bursts actually happen and where the minutes go.
+#
+# A push to main does NOT cancel the run in flight. It queues behind it, so every
+# commit on main gets a matrix that finishes. The trade: a burst of main pushes now
+# runs each matrix in turn instead of only the last one, which costs runner minutes.
+# Do not "optimise" this back to a plain cancel-in-progress - that is what let a
+# Windows-only test failure sit undetected for four commits, because 16 of 18 runs
+# on main were cancelled before they reached the Windows jobs.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
