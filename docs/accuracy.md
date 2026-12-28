@@ -1,7 +1,8 @@
 # How well BugTrail works, measured
 
-Twenty-three real bug reports from two public repositories, each already fixed, run
-through BugTrail at the commit before its fix. The rule was written down before any case
+Twenty-two real bug reports from two public repositories, each already fixed, run
+through BugTrail at the commit before its fix. A twenty-third was collected and is excluded: its
+issue body is not available from the API, so there is no trace to replay. The rule was written down before any case
 ran and has not changed since.
 
 ## The rule
