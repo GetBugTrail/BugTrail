@@ -217,17 +217,24 @@ def review(repo: Path, base: str, head: str, *, coverage_file: Path | None = Non
             risk.hotspot_fixes = hot.fixes
         if hot is not None:
             risk.reasons.append(f"hotspot: {hot.fixes} bug-fix commits touched it (score {hot.score})")
-        for symbol, files in risk.references.items():
-            first = sorted(files)[0]
-            lines = files[first]
-            where = f"{first} line {lines[0]}" if lines else first
-            others = len(files) - 1
-            suffix = f" (+{others} other file{'s' if others != 1 else ''})" if others else ""
-            risk.reasons.append(f"removes {symbol}; still referenced in {where}{suffix}")
-        for symbol in risk.signature_changes:
+        for symbol in list(risk.signature_changes):
             risk.reasons.append(f"changes the signature of {symbol}; it is still defined here")
-        for symbol, count in risk.test_references.items():
-            risk.reasons.append(f"removes {symbol}; {count} reference(s) left in tests only")
+        # One symbol, one finding: the removal, where it still breaks, and the test-only count in
+        # a single clause chain, however many reference sets contributed.
+        for symbol in dict.fromkeys([*risk.references, *risk.test_references]):
+            clauses = [f"removes {symbol}"]
+            files = risk.references.get(symbol, {})
+            if files:
+                first = sorted(files)[0]
+                lines = files[first]
+                where = f"{first} line {lines[0]}" if lines else first
+                others = len(files) - 1
+                suffix = f" (+{others} other file{'s' if others != 1 else ''})" if others else ""
+                clauses.append(f"still referenced in {where}{suffix}")
+            tests = risk.test_references.get(symbol, 0)
+            if tests:
+                clauses.append(f"{tests} reference(s) left in tests only")
+            risk.reasons.append("; ".join(clauses))
         if risk.removed_guards:
             risk.reasons.append(f"removes {risk.removed_guards} guard or error-handling line(s)")
         if risk.broad_excepts:

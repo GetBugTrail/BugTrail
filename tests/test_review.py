@@ -153,3 +153,19 @@ def test_the_verdict_line_names_the_crash_site(tmp_path: Path) -> None:
     lead = text.splitlines()[2]
     assert "app.py" in lead, "the importer that will break belongs in the verdict line"
     assert "not part of this diff" in lead
+
+
+def test_one_finding_per_removed_symbol(tmp_path: Path) -> None:
+    """Non-test and test references are one finding, not two."""
+    repo, base = _repo(tmp_path)
+    (repo / "tests" / "test_discount.py").write_text(
+        "from cart import discount\n\n\ndef test_discount():\n    assert discount([]) == 0\n"
+    )
+    subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
+    subprocess.run(["git", "-C", str(repo), "commit", "-qm", "test the discount"], check=True)
+    result = review(repo, base, "HEAD")
+    cart = next(f for f in result.files if f.path == "cart.py")
+    removals = [r for r in cart.reasons if r.startswith("removes discount")]
+    assert len(removals) == 1, f"expected one removal finding, got {removals}"
+    assert "still referenced in" in removals[0]
+    assert "tests only" in removals[0], "the test-only count belongs in the same clause chain"
