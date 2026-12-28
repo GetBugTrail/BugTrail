@@ -15,9 +15,19 @@ usefulness, not a guarantee. A reader who assumes it covers every commit is read
 | population | cases | recall (any) | recall (all) | empty selections | mean share of suite selected |
 | --- | --- | --- | --- | --- | --- |
 | scikit-learn, flat layout | 53 | 0.981 | 0.925 | 0 | 0.60 |
-| BugTrail itself, src layout | 19 | 0.947 | 0.737 | 0 | 0.47 |
+| BugTrail itself, src layout | 22 | 0.955 | 0.773 | 0 | 0.40 |
 
-Reproduce with `python tools/impact_study.py <repo> <commit-limit>`.
+Provenance, so the numbers can be re-produced rather than trusted:
+
+| population | repository at | command |
+| --- | --- | --- |
+| scikit-learn | `d7914e80432c3d0ae44911ab67b4aeb0e3c2d391` | `python tools/impact_study.py <repo> 170` |
+| BugTrail | `fa3d540763fb63f6e1ccae62cdfbfc1d2ccc6e2d` | `python tools/impact_study.py <repo> 200` |
+
+Both measured 2026-12-28 with the engine in this commit. The study script prints its own
+provenance (repository remote, HEAD sha, commit limit, case count, date) in every run, so a table
+copied out of it carries what a reader needs to reproduce it. The scikit-learn run takes about two
+minutes, which is why it belongs in CI rather than in a person's afternoon.
 
 Both populations are reported because they behave differently. A src-layout repository keeps its
 package under `src/`, so a path-derived module name reads `src.pkg.mod` while the code imports

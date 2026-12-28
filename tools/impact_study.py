@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
@@ -25,6 +26,19 @@ from bugtrail.engines.impact import impacted_tests, is_source, is_test_path  # n
 
 def git(repo: Path, *args: str) -> str:
     return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True).stdout
+
+
+def provenance(repo: Path, limit: int) -> dict:
+    """Everything a reader needs to reproduce this table."""
+    remote = git(repo, "config", "--get", "remote.origin.url").strip() or "(no remote)"
+    head = git(repo, "rev-parse", "HEAD").strip()
+    return {
+        "repository": remote,
+        "head_sha": head,
+        "commit_limit": limit,
+        "measured_on": date.today().isoformat(),
+        "command": f"git -C <repo> checkout {head} && python tools/impact_study.py <repo> {limit}",
+    }
 
 
 def study(repo: Path, limit: int = 120) -> dict:
@@ -52,6 +66,7 @@ def study(repo: Path, limit: int = 120) -> dict:
         })
     n = len(rows)
     return {
+        **provenance(repo, limit),
         "repo": str(repo),
         "cases": n,
         "recall_any": round(sum(1 for r in rows if r["any"]) / n, 3) if n else 0.0,

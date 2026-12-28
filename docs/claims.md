@@ -8,7 +8,7 @@ corpus, and the CI job that guards it. A claim with no command does not get publ
 | 1 | The file is in the top three about eight times in ten, when the trace has a frame from your code | `bugtrail study` | file@3 10/13 (77%) | 2026-12-28 | scikit-learn `d7914e8`, pandas `e398c4f`, 22 replayable reports | `study` job, gated on the frame slice |
 | 2 | The exact commit is in the top three about four times in ten | same | hit@3 5/13 (38%); hit@1 1/13 (8%) | 2026-12-28 | same | `study` job |
 | 3 | With no frame from the repo it says so instead of guessing | `bugtrail study` | 0 of 9 correct; 2 of 9 labelled weak leads after the fallback | 2026-12-28 | same, no-frame slice | none yet |
-| 4 | `impacted` selects the test a change had to update 98% of the time, over about 60% of the suite | `python tools/impact_study.py <repo> <limit>` | recall (any) 0.981, recall (all) 0.925, mean suite fraction 0.60 | 2026-12-28 | 53 scikit-learn commits that touched both source and tests (flat layout); 19 BugTrail commits (src layout): 0.947, 0.737, 0.47 | none yet |
+| 4 | `impacted` selects the test a change had to update 98% of the time, over about 60% of the suite | `python tools/impact_study.py <repo> 170` at scikit-learn `d7914e8`; `python tools/impact_study.py <repo> 200` at BugTrail `fa3d540` | recall (any) 0.981, recall (all) 0.925, mean suite fraction 0.60 (53 cases); src layout 0.955, 0.773, 0.40 (22 cases) | 2026-12-28 | commits that touched both source and tests | none yet |
 
 ## Not published, and why
 
