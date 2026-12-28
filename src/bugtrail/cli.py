@@ -1,6 +1,7 @@
 """BugTrail CLI — kept intentionally tiny."""
 from __future__ import annotations
 
+import subprocess
 import sys
 from pathlib import Path
 
@@ -12,6 +13,8 @@ from bugtrail.config import load_config, write_default_config
 from bugtrail.demo import run_demo
 from bugtrail.engines.hotspots import rank_hotspots
 from bugtrail.engines.hotspots import render as render_hotspots
+from bugtrail.engines.impact import impacted_tests
+from bugtrail.engines.impact import render as render_impact
 from bugtrail.investigation.pipeline import run_investigation
 from bugtrail.investigation.report import render_cost_summary, render_report
 from bugtrail.storage import Storage
@@ -191,6 +194,38 @@ def history(limit: int = typer.Option(20, "--limit", help="How many sessions to 
         confidence = f"  {item['top_confidence'] * 100:.0f}%" if item["top_confidence"] else ""
         print(f"{item['created_at']}  {exc:<28} {top[:60]}{confidence}")
         print(f"      {item['id']}  {item['repo_root']}")
+
+
+@app.command()
+def impacted(
+    since: str = typer.Option("HEAD~1", "--since", help="Base revision, e.g. origin/main or a sha."),
+    until: str = typer.Option("HEAD", "--until", help="Head revision."),
+    file: list[str] = typer.Option(None, "--file", help="Changed files, instead of a git range."),
+    as_json: bool = typer.Option(False, "--json", help="Machine-readable output."),
+) -> None:
+    """List the test files a change touches, by import reachability."""
+    repo = _repo_root()
+    if file:
+        changed = list(file)
+    else:
+        out = subprocess.run(
+            ["git", "-C", str(repo), "diff", "--name-only", f"{since}...{until}"],
+            capture_output=True, text=True,
+        ).stdout
+        changed = [line for line in out.splitlines() if line.strip()]
+    impact = impacted_tests(repo, changed)
+    if as_json:
+        import json
+
+        print(json.dumps({
+            "changed": impact.changed,
+            "tests": impact.tests,
+            "total_tests": impact.total_tests,
+            "fraction": round(impact.fraction, 4),
+            "reasons": impact.reasons,
+        }, indent=2))
+        return
+    print(render_impact(impact))
 
 
 @app.command()
