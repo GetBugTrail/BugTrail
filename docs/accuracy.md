@@ -27,8 +27,25 @@ below with the reason.
 | trace had at least one frame from the repo | 13 | 3 (23%) | 5 (38%) | 5 (38%) | 9 (69%) |
 | trace had no frame from the repo | 10 | 0 | 0 | 0 | 0 |
 
+^1 Accuracy, not silence. After the no-frame fallback, 2 of these 10 return a labelled weak
+lead instead of nothing, and neither is the bug-introducing commit. See Provenance.
+
 Per repository: scikit-learn 18 cases (hit@3 4, file@3 6); pandas 5 cases (hit@3 1,
 file@3 3).
+
+### Provenance, and the one row that has moved
+
+Measured on 2026-12-28 against scikit-learn at `d7914e8` and pandas at `e398c4f`, with
+BugTrail at `8bf768d` (0.2.0 plus the no-frame fallback).
+
+The no-frame row was first measured *before* that fallback existed, when a trace with no
+frame from the repository produced no hypothesis at all. Re-measured on the same day against
+the current main build (the fallback plus its precision fixes), all 10 cases again: 2 now
+return a labelled weak lead at 30-35% instead of nothing, neither of them the
+bug-introducing commit, and the other 8 still return nothing.
+
+So the zero in that row is about accuracy, not about output. The fix changed what the tool
+says in that case, not whether it is right.
 
 ## What the split means
 
