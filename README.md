@@ -65,8 +65,9 @@ bugtrail init
 bugtrail investigate --error trace.txt      # or:  pbpaste | bugtrail investigate
 ```
 
-PyPI still carries 0.1.2; the install line above pulls the current version from git. It
-becomes `pip install getbugtrail` the moment 0.2.0 is on PyPI.
+The install line above pulls the current version from git. The package on PyPI is an older
+release, so `pip install getbugtrail` gives you that older release rather than the current one
+until a release is published there.
 
 The report shows the ranked root causes, every piece of evidence behind each one, and
 saves the full session to `.bugtrail/sessions/` for later (`bugtrail report`).
