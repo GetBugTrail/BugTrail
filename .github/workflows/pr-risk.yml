@@ -16,10 +16,10 @@ on:
   workflow_call:
     inputs:
       ref:
-        description: BugTrail ref to install (a tag once v1.1.0 exists).
+        description: BugTrail ref to install. Defaults to the newest release tag.
         type: string
         required: false
-        default: main
+        default: v1
       coverage-path:
         description: Path to a Cobertura XML coverage report, if your CI produces one.
         type: string

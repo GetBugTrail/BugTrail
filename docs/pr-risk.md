@@ -38,6 +38,7 @@ matters, and it is the next step.
 
 ## Pinning
 
-The workflow installs BugTrail from a ref that defaults to `main`, because `review` does not exist
-at `v1` - that tag is fourteen commits behind. Once `v1.1.0` is cut on main and `v1` moves to it,
-change the default to `v1` so consumers get a frozen tree.
+The workflow installs BugTrail from a ref that defaults to `v1`. That tag points at the newest
+release, so a consumer gets the released tree rather than whatever main happens to hold, and a
+workflow pinned to `@v1` runs the same code as the action on the Marketplace. Pass the `ref` input
+to override it.
