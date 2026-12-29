@@ -9,7 +9,6 @@ rules, and shows the reason behind every score.
 Free, local, no account. The AI step is optional and never decides the ranking.
 
 [![CI](https://github.com/GetBugTrail/BugTrail/actions/workflows/ci.yml/badge.svg)](https://github.com/GetBugTrail/BugTrail/actions/workflows/ci.yml)
-[![PyPI](https://img.shields.io/pypi/v/getbugtrail.svg)](https://pypi.org/project/getbugtrail/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 **How well it works, measured.** When your traceback contains a frame from your own code,
